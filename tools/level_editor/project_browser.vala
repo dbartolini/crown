@@ -116,6 +116,10 @@ public GLib.Menu? project_entry_menu_create(BrowseMode mode, ProjectStore.RowKin
 		mi.set_action_and_target_value("app.create-material", new GLib.Variant.tuple({name, ""}));
 		create_menu.append_item(mi);
 
+		mi = new GLib.MenuItem(_("New Particle Effect..."), null);
+		mi.set_action_and_target_value("app.create-particles", new GLib.Variant.tuple({name, ""}));
+		create_menu.append_item(mi);
+
 		mi = new GLib.MenuItem(_("New Folder..."), null);
 		mi.set_action_and_target_value("app.create-directory", new GLib.Variant.tuple({name, ""}));
 		create_menu.append_item(mi);
@@ -271,6 +275,8 @@ public string fallback_icon_name(ProjectStore.RowKind kind, string type, Thumbna
 		return IconTheme.OBJECT_SHADER;
 	else if ((string)type == OBJECT_TYPE_SOUND)
 		return IconTheme.OBJECT_SOUND;
+	else if ((string)type == OBJECT_TYPE_PARTICLES)
+		return IconTheme.OBJECT_SPRITE;
 	else if ((string)type == OBJECT_TYPE_SPRITE_ANIMATION)
 		return IconTheme.OBJECT_ANIMATION;
 	else if ((string)type == OBJECT_TYPE_SPRITE)
@@ -1880,6 +1886,7 @@ public class ProjectBrowser : Gtk.Box
 		common_types_grid.attach(filter_folders, 0, 0, 1, 1);
 		string[] common_resource_types = {
 			OBJECT_TYPE_UNIT,
+			OBJECT_TYPE_PARTICLES,
 			OBJECT_TYPE_MATERIAL,
 			OBJECT_TYPE_SOUND,
 			"lua",

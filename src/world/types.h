@@ -22,6 +22,7 @@ struct Material;
 struct MaterialManager;
 struct MeshAnimationBounds;
 struct PhysicsWorld;
+struct ParticleStorage;
 struct RenderWorld;
 struct SceneGraph;
 struct ScriptWorld;

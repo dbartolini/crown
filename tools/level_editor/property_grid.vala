@@ -342,6 +342,11 @@ public class PropertyGrid : Gtk.Grid
 		return input_bool;
 	}
 
+	public virtual bool show_property(PropertyDefinition def)
+	{
+		return !def.hidden;
+	}
+
 	public void add_object_type(PropertyDefinition[] properties)
 	{
 		int[] property_groups = new int[properties.length];
@@ -354,7 +359,7 @@ public class PropertyGrid : Gtk.Grid
 		for (pi = 0; pi < properties.length; ++pi) {
 			property_groups[pi] = -1;
 			PropertyDefinition def = properties[pi];
-			if (def.hidden || def.type == PropertyType.OBJECTS_SET)
+			if (!show_property(def) || def.type == PropertyType.OBJECTS_SET)
 				continue;
 
 			int dot = def.name.last_index_of_char('.');
@@ -526,7 +531,7 @@ public class PropertyGrid : Gtk.Grid
 			_widgets[def.name] = p;
 			_definitions[p] = def;
 
-			if (!def.hidden) {
+			if (show_property(def)) {
 				bool grouped = group_index != -1 && group_sizes[group_index] > 1;
 
 				if (grouped) {

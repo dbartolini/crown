@@ -10,6 +10,7 @@
 #include "core/strings/string.inl"
 #include "core/strings/string_id.inl"
 #include "resource/compile_options.inl"
+#include "resource/particles_resource.h"
 #include "resource/render_config_resource.h"
 #include "world/types.h"
 #include "device/log.h"
@@ -169,6 +170,18 @@ namespace render_settings
 			} else if (cur->first == "decals_enabled") {
 				Value v; v.type = Value::BOOL; v.value.b = RETURN_IF_ERROR(sjson::parse_bool(cur->second));
 				hash_map::set(rs, cur->first.to_string_id(), v);
+			} else if (cur->first == "particle_bytes_limit"
+				|| cur->first == "particle_slots_limit") {
+				Value v;
+				v.type = Value::UINT32;
+				v.value.u = (u32)RETURN_IF_ERROR(sjson::parse_int(cur->second));
+				const u32 max_limit = cur->first == "particle_bytes_limit"
+					? particles_resource::MAX_BYTES
+					: particles_resource::MAX_SLOTS;
+				if (v.value.u > max_limit)
+					return -1;
+
+				hash_map::set(rs, cur->first.to_string_id(), v);
 			} else {
 				logw(RENDER_CONFIG_RESOURCE
 					, "Unknown render_settings property '%.*s'"
@@ -255,6 +268,10 @@ namespace render_settings
 				rs.render_scale = clamp(v.value.f, 0.25f, 1.0f);
 			} else if (key == STRING_ID_32("decals_enabled", UINT32_C(0xed52ff60))) {
 				set_flag(rs.flags, RenderSettingsFlags::DECALS, v.value.b);
+			} else if (key == STRING_ID_32("particle_bytes_limit", UINT32_C(0x04b42341))) {
+				rs.particle_bytes_limit = v.value.u;
+			} else if (key == STRING_ID_32("particle_slots_limit", UINT32_C(0xcc18257c))) {
+				rs.particle_slots_limit = v.value.u;
 			} else {
 				logw(RENDER_CONFIG_RESOURCE
 					, "Unknown render_settings property 0x%08x"
@@ -335,6 +352,8 @@ namespace render_config_resource_internal
 		rcr.render_settings.msaa_quality = msaa_quality_samples(STRING_ID_32("ultra", UINT32_C(0xf13839af)));
 		rcr.render_settings.projection_atlas_size = { 1024.0f, 1024.0f };
 		rcr.render_settings.render_scale = 1.0f;
+		rcr.render_settings.particle_bytes_limit = particles_resource::MAX_BYTES;
+		rcr.render_settings.particle_slots_limit = particles_resource::MAX_SLOTS;
 
 		// Parse.
 		if (json_object::has(obj, "render_settings")) {
@@ -369,6 +388,8 @@ namespace render_config_resource_internal
 		opts.write(rcr.render_settings.msaa_quality);
 		opts.write(rcr.render_settings.projection_atlas_size);
 		opts.write(rcr.render_settings.render_scale);
+		opts.write(rcr.render_settings.particle_bytes_limit);
+		opts.write(rcr.render_settings.particle_slots_limit);
 
 		return 0;
 	}

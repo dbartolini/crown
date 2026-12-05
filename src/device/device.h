@@ -71,6 +71,7 @@ struct Device
 	UnitManager *_unit_manager;
 	LuaEnvironment *_lua_environment;
 	Pipeline *_pipeline;
+	ParticleStorage *_particle_storage;
 	Display *_display;
 	Window *_window;
 	ListNode _worlds;

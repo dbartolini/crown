@@ -17,11 +17,13 @@ public class DatabaseEditor
 		{ "select_none", on_select_none, null,   null },
 	};
 
+	// Data
 	public UndoRedo _undo_redo;
 	public Database _database;
 	public GLib.GenericArray<Guid?> _selection;
 	public GLib.SimpleActionGroup _action_group;
 
+	// Signals
 	public signal void undo(int action_id);
 	public signal void redo(int action_id);
 	public signal void selection_changed();

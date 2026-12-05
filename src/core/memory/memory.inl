@@ -9,6 +9,7 @@
 #include "core/memory/allocator.h"
 #include "core/memory/types.h"
 #include <new>
+#include <string.h> // memcpy
 
 namespace crown
 {
@@ -23,6 +24,20 @@ namespace memory
 		uintptr_t ptr = (uintptr_t)p;
 		ptr = (ptr + mask) & ~mask;
 		return (void *)ptr;
+	}
+
+	// Lay out a cache-aligned column. Pass NULL to measure the buffer before allocating it.
+	template<typename T>
+	inline void grow_column(T *&column, u32 &offset, u8 *buffer, u32 old_count, u32 count)
+	{
+		if (buffer != NULL) {
+			T *dst = (T *)(buffer + offset);
+			if (old_count != 0)
+				memcpy(dst, column, old_count * sizeof(T));
+			column = dst;
+		}
+
+		offset += (count * sizeof(T) + CROWN_CACHE_LINE_SIZE - 1) & ~(CROWN_CACHE_LINE_SIZE - 1);
 	}
 
 	/// Respects standard behaviour when calling on NULL @a ptr

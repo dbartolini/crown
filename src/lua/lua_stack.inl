@@ -184,6 +184,15 @@ inline u32 LuaStack::get_id(int i)
 #endif
 }
 
+inline u32 LuaStack::check_id(s32 i)
+{
+	const lua_Number n = luaL_checknumber(L, i);
+	if (!(n >= 0 && n <= UINT32_MAX) || n != (u32)n)
+		luaL_argerror(L, i, "expected an unsigned 32-bit integer");
+
+	return (u32)n;
+}
+
 inline StringId32 LuaStack::get_string_id_32(int i)
 {
 	return StringId32(get_string(i));

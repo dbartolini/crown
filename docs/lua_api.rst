@@ -2125,6 +2125,39 @@ Sound
 **set_sound_pitch** (world, id, pitch)
 	Sets the playback pitch of the sound *id*. The *pitch* is a positive multiplier of the sound's original sample rate.
 
+Particles
+---------
+
+**play_particles** (world, name, position, [rotation, scale]) : Id
+	Plays the particle effect *name* at *position* and returns its ID.
+	The effect is destroyed automatically once emission stops and all its
+	particles have expired.
+
+**stop_particles** (world, id)
+	Stops emission for the particle effect *id* and its child effects.
+	Existing particles expire normally. Particles without a lifetime are
+	removed the next time *world* updates.
+
+**destroy_particles** (world, id)
+	Destroys the particle effect *id* and all its particles immediately.
+
+**set_particles_pose** (world, id, pose)
+	Sets the *pose* of the particle effect *id*. *pose* is a Matrix4x4 in
+	world space or, for a linked effect, in the unit's local space.
+
+**link_particles** (world, id, unit)
+	Links the particle effect *id* to *unit*. The effect follows the transform
+	of *unit* with no offset. To set one, call ``World.set_particles_pose()``.
+	If *unit* is destroyed, the effect stops emitting and keeps its last pose.
+
+**particles_variable_id** (world, id, name) : Id
+	Returns the ID of the variable *name* in the particle effect *id*, or
+	``nil`` if the variable or the effect does not exist.
+	Variable IDs may change when the particle effect is reloaded.
+
+**set_particles_variable** (world, id, variable_id, value)
+	Sets the numeric *value* of the variable *variable_id* in the effect *id*.
+
 Level
 -----
 

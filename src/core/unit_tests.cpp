@@ -58,8 +58,8 @@
 #include "resource/lua_resource.h"
 #include "world/types.h"
 #include <float.h>
-#include <stdlib.h> // EXIT_SUCCESS, EXIT_FAILURE
 #include <stdio.h>  // printf
+#include <stdlib.h> // EXIT_SUCCESS, EXIT_FAILURE
 #include <string.h> // memcpy
 
 #undef CE_ASSERT
@@ -139,6 +139,18 @@ static void test_memory()
 		p = scratch.allocate(16);
 		ENSURE(p != NULL);
 		scratch.deallocate(p);
+	}
+	{
+		alignas(CROWN_CACHE_LINE_SIZE) u8 buffer[2 * CROWN_CACHE_LINE_SIZE];
+		u32 offset = 0;
+		u8 *flags = NULL;
+		u32 values[] = { 12, 14 };
+		u32 *column = values;
+		memory::grow_column(flags, offset, buffer, 0, 4);
+		memory::grow_column(column, offset, buffer, countof(values), 4);
+		ENSURE(flags == buffer);
+		ENSURE((u8 *)column == buffer + CROWN_CACHE_LINE_SIZE);
+		ENSURE(column[0] == 12 && column[1] == 14);
 	}
 #if defined(__wasm64__)
 	ENSURE(sizeof(void *) == 8);
@@ -3137,59 +3149,61 @@ static void test_time()
 	}
 }
 
+static f32 evaluate_expression(const char *expr)
+{
+	namespace el = expression_language;
+	u32 byte_code[1024];
+	f32 stack_data[32];
+	const char *variable_names[] = { "a", "b" };
+	f32 variable_values[] = { 2.0f, 1.5f };
+	const char *constant_names[] = { "PI" };
+	f32 constant_values[] = { 3.14159265359f };
+	el::Stack stack(stack_data, countof(stack_data));
+
+	u32 num = el::compile(byte_code
+		, countof(byte_code)
+		, expr
+		, countof(variable_names)
+		, variable_names
+		, countof(constant_names)
+		, constant_names
+		, constant_values
+		);
+	ENSURE(num <= countof(byte_code));
+
+	bool ok = el::run(stack, byte_code, variable_values);
+	ENSURE(ok && stack.size > 0);
+	return stack_data[stack.size - 1];
+}
+
 static void test_expression_language()
 {
 	namespace el = expression_language;
 	memory_globals::init();
 	{
-		unsigned byte_code[1024];
+		u32 byte_code[1024];
 		f32 stack_data[32];
 		el::Stack stack(stack_data, countof(stack_data));
 
-		u32 num = el::compile(""
-			, 0
-			, NULL
-			, 0
-			, NULL
-			, NULL
-			, byte_code
+		u32 num = el::compile(byte_code
 			, countof(byte_code)
+			, ""
+			, 0
+			, NULL
+			, 0
+			, NULL
+			, NULL
 			);
 		ENSURE(num <= countof(byte_code));
 
-		bool ok = el::run(byte_code, NULL, stack);
+		bool ok = el::run(stack, byte_code, NULL);
 		ENSURE(ok && stack.size == 0);
 	}
 	{
-		auto eval = [](const char *expr) {
-			unsigned byte_code[1024];
-			f32 stack_data[32];
-			const char *variable_names[] = { "a", "b" };
-			f32 variable_values[] = { 2.0f, 1.5f };
-			const char *constant_names[] = { "PI" };
-			f32 constant_values[] = { 3.14159265359f };
-			el::Stack stack(stack_data, countof(stack_data));
-
-			u32 num = el::compile(expr
-				, countof(variable_names)
-				, variable_names
-				, countof(constant_names)
-				, constant_names
-				, constant_values
-				, byte_code
-				, countof(byte_code)
-				);
-			ENSURE(num <= countof(byte_code));
-
-			bool ok = el::run(byte_code, variable_values, stack);
-			ENSURE(ok && stack.size > 0);
-			return stack_data[stack.size - 1];
-		};
-
-		ENSURE(fequal(eval("1 + 1"), 2.0f, 0.0001f));
-		ENSURE(fequal(eval("a + b"), 3.5f, 0.0001f));
-		ENSURE(fequal(eval("3*(sin(PI/2) + 2) - 1"), 8.0f, 0.0001f));
-		ENSURE(fequal(eval("2*b*(sin(a)/2) + 2) - 1"), 2.36394f, 0.0001f));
+		ENSURE(fequal(evaluate_expression("1 + 1"), 2.0f, 0.0001f));
+		ENSURE(fequal(evaluate_expression("a + b"), 3.5f, 0.0001f));
+		ENSURE(fequal(evaluate_expression("3*(sin(PI/2) + 2) - 1"), 8.0f, 0.0001f));
+		ENSURE(fequal(evaluate_expression("2*b*(sin(a)/2) + 2) - 1"), 2.36394f, 0.0001f));
 	}
 	memory_globals::shutdown();
 }
@@ -3257,44 +3271,44 @@ int main_unit_tests()
 		void (*run)();
 	} tests[] =
 	{
-		{ "test_memory", test_memory },
-		{ "test_array", test_array },
-		{ "test_vector", test_vector },
-		{ "test_hash_map", test_hash_map },
-		{ "test_hash_set", test_hash_set },
-		{ "test_math", test_math },
-		{ "test_vector2", test_vector2 },
-		{ "test_vector3", test_vector3 },
-		{ "test_vector4", test_vector4 },
-		{ "test_quaternion", test_quaternion },
-		{ "test_color4", test_color4 },
-		{ "test_matrix3x3", test_matrix3x3 },
-		{ "test_matrix4x4", test_matrix4x4 },
-		{ "test_aabb", test_aabb },
-		{ "test_sphere", test_sphere },
-		{ "test_obb", test_obb },
-		{ "test_murmur", test_murmur },
-		{ "test_string_id", test_string_id },
-		{ "test_dynamic_string", test_dynamic_string },
-		{ "test_string", test_string },
-		{ "test_string_view", test_string_view },
-		{ "test_guid", test_guid },
-		{ "test_json", test_json },
-		{ "test_sjson", test_sjson },
-		{ "test_path", test_path },
-		{ "test_command_line", test_command_line },
-		{ "test_thread", test_thread },
-		{ "test_task_manager", test_task_manager },
-		{ "test_process", test_process },
-		{ "test_filesystem", test_filesystem },
-		{ "test_file_monitor", test_file_monitor },
-		{ "test_option", test_option },
-		{ "test_lua_resource", test_lua_resource },
-		{ "test_time", test_time },
-		{ "test_expression_language", test_expression_language },
-		{ "test_unit_id", test_unit_id },
-		{ "test_random", test_random },
-		{ "test_frustum", test_frustum },
+		{ "test_memory",                 test_memory                 },
+		{ "test_array",                  test_array                  },
+		{ "test_vector",                 test_vector                 },
+		{ "test_hash_map",               test_hash_map               },
+		{ "test_hash_set",               test_hash_set               },
+		{ "test_math",                   test_math                   },
+		{ "test_vector2",                test_vector2                },
+		{ "test_vector3",                test_vector3                },
+		{ "test_vector4",                test_vector4                },
+		{ "test_quaternion",             test_quaternion             },
+		{ "test_color4",                 test_color4                 },
+		{ "test_matrix3x3",              test_matrix3x3              },
+		{ "test_matrix4x4",              test_matrix4x4              },
+		{ "test_aabb",                   test_aabb                   },
+		{ "test_sphere",                 test_sphere                 },
+		{ "test_obb",                    test_obb                    },
+		{ "test_murmur",                 test_murmur                 },
+		{ "test_string_id",              test_string_id              },
+		{ "test_dynamic_string",         test_dynamic_string         },
+		{ "test_string",                 test_string                 },
+		{ "test_string_view",            test_string_view            },
+		{ "test_guid",                   test_guid                   },
+		{ "test_json",                   test_json                   },
+		{ "test_sjson",                  test_sjson                  },
+		{ "test_path",                   test_path                   },
+		{ "test_command_line",           test_command_line           },
+		{ "test_thread",                 test_thread                 },
+		{ "test_task_manager",           test_task_manager           },
+		{ "test_process",                test_process                },
+		{ "test_filesystem",             test_filesystem             },
+		{ "test_file_monitor",           test_file_monitor           },
+		{ "test_option",                 test_option                 },
+		{ "test_lua_resource",           test_lua_resource           },
+		{ "test_time",                   test_time                   },
+		{ "test_expression_language",    test_expression_language    },
+		{ "test_unit_id",                test_unit_id                },
+		{ "test_random",                 test_random                 },
+		{ "test_frustum",                test_frustum                },
 	};
 
 	for (u32 i = 0; i < countof(tests); ++i) {

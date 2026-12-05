@@ -22,6 +22,7 @@
 #include "resource/compile_options.inl"
 #include "resource/data_compiler.h"
 #include "resource/package_resource.h"
+#include "resource/particles_resource.h"
 #include "resource/resource_id.inl"
 #include "resource/simple_resource.h"
 #include <lz4.h>
@@ -141,6 +142,7 @@ namespace package_resource_internal
 		JsonArray unit(ta);
 		JsonArray sprite(ta);
 		JsonArray material(ta);
+		JsonArray particles(ta);
 		JsonArray font(ta);
 		JsonArray level(ta);
 		JsonArray phyconf(ta);
@@ -176,6 +178,11 @@ namespace package_resource_internal
 		if (json_object::has(obj, "material")) {
 			RETURN_IF_ERROR(sjson::parse_array(material, obj["material"]));
 		}
+
+		if (json_object::has(obj, "particles")) {
+			RETURN_IF_ERROR(sjson::parse_array(particles, obj["particles"]));
+		}
+
 		if (json_object::has(obj, "font")) {
 			RETURN_IF_ERROR(sjson::parse_array(font, obj["font"]));
 		}
@@ -212,6 +219,8 @@ namespace package_resource_internal
 		err = compile_resources(resources_set, "sprite", sprite, opts);
 		ENSURE_OR_RETURN(PACKAGE_RESOURCE, err == 0, opts);
 		err = compile_resources(resources_set, "material", material, opts);
+		ENSURE_OR_RETURN(PACKAGE_RESOURCE, err == 0, opts);
+		err = compile_resources(resources_set, "particles", particles, opts);
 		ENSURE_OR_RETURN(PACKAGE_RESOURCE, err == 0, opts);
 		err = compile_resources(resources_set, "font", font, opts);
 		ENSURE_OR_RETURN(PACKAGE_RESOURCE, err == 0, opts);
@@ -275,7 +284,16 @@ namespace package_resource_internal
 					RETURN_IF_FALSE(PACKAGE_RESOURCE, false, opts, "Failed to open data");
 				}
 
-				bbw.align(16);
+				if (resources[ii].type == RESOURCE_TYPE_PARTICLES) {
+					// The decompressed data starts immediately after the package header.
+					const u32 header_size = sizeof(PackageResource)
+						+ array::size(resources) * sizeof(ResourceOffset);
+					const u32 offset = header_size + bundle_file.position();
+					const u8 padding[particles_resource::ALIGNMENT] = {};
+					bbw.write(padding, (0u - offset) % particles_resource::ALIGNMENT);
+				} else {
+					bbw.align(16);
+				}
 				data_offset = array::size(bundle_data);
 				data_size = data_file->size();
 				file::copy(bundle_file, *data_file, data_size);
@@ -357,7 +375,7 @@ namespace package_resource_internal
 		const u32 file_size = file.size(); // Compressed package.
 		const u32 header_size = file_size - compressed_size;
 		const u32 resource_size = header_size + uncompressed_size;
-		char *data = (char *)a.allocate(resource_size, 16);
+		char *data = (char *)a.allocate(resource_size, particles_resource::ALIGNMENT);
 		char *compressed_data = (char *)a.allocate(compressed_size);
 
 		file.seek(0);

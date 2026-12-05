@@ -169,6 +169,9 @@ struct LuaStack
 	///
 	u32 get_id(int i);
 
+	/// Reads an unsigned 32-bit integer and raises a Lua error for an invalid ID.
+	u32 check_id(s32 i);
+
 	///
 	StringId32 get_string_id_32(int i);
 

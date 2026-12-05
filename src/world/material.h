@@ -31,6 +31,9 @@ struct Material
 	///
 	explicit Material(Allocator &a);
 
+	/// Bind material state for one or more submissions.
+	void bind_state() const;
+
 	///
 	void bind(u8 view, u32 depth = 0u) const;
 

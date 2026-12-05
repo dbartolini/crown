@@ -5440,6 +5440,13 @@ namespace bgfx { namespace gl
 		for (uint8_t ii = 0; ii < Attrib::Count; ++ii)
 		{
 			GLint loc = glGetAttribLocation(m_id, s_attribName[ii]);
+			// Expanded geometry supplies instance registers as ordinary vertex attributes.
+			if (-1 == loc && 0 == (g_caps.supported & BGFX_CAPS_INSTANCING)
+			&&  ii <= Attrib::TexCoord7 && ii > Attrib::TexCoord7 - BX_COUNTOF(s_instanceDataName) )
+			{
+				loc = glGetAttribLocation(m_id, s_instanceDataName[Attrib::TexCoord7 - ii]);
+			}
+
 			if (-1 != loc)
 			{
 				BX_TRACE("attr %s: %d", s_attribName[ii], loc);

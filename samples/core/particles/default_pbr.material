@@ -1,0 +1,39 @@
+_guid = "742c1f50-6f91-4a8e-b8fb-5a7698c9ed14"
+_type = "material"
+shader = "particle"
+textures = []
+uniforms = [
+	{
+		_guid = "3f609e35-6642-4abf-9ada-873d7e06c0a5"
+		_type = "uniform_vector4"
+		name = "u_albedo"
+		value = {
+			w = 0
+			x = 1
+			y = 1
+			z = 1
+		}
+	}
+	{
+		_guid = "5d280048-3b4b-436b-bac3-9b7f98ad40fb"
+		_type = "uniform_vector4"
+		name = "u_roughness"
+		value = {
+			w = 0
+			x = 1
+			y = 0
+			z = 0
+		}
+	}
+	{
+		_guid = "ee47b2ec-dd65-40b5-8b47-b8e0cbf76273"
+		_type = "uniform_vector4"
+		name = "u_metallic"
+		value = {
+			w = 0
+			x = 0
+			y = 0
+			z = 0
+		}
+	}
+]

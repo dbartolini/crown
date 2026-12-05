@@ -375,7 +375,7 @@ public class EditorView : Gtk.Box
 	{
 		string type = ResourceId.type(resource_path);
 		string name = ResourceId.name(resource_path);
-		if (type == OBJECT_TYPE_UNIT || type == OBJECT_TYPE_SOUND) {
+		if (can_drop_resource_path(resource_path)) {
 			GLib.Application.get_default().activate_action("set-placeable", new GLib.Variant.tuple({ type, name }));
 
 			int scale = this.get_scale_factor();
@@ -398,7 +398,9 @@ public class EditorView : Gtk.Box
 	public bool can_drop_resource_path(string resource_path)
 	{
 		string type = ResourceId.type(resource_path);
-		return type == OBJECT_TYPE_UNIT || type == OBJECT_TYPE_SOUND;
+		return type == OBJECT_TYPE_UNIT
+			|| type == OBJECT_TYPE_SOUND
+			|| type == OBJECT_TYPE_PARTICLES;
 	}
 
 #if !CROWN_GTK3
