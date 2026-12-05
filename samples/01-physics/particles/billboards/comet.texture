@@ -1,0 +1,5 @@
+_guid = "f11e8549-299c-49a2-92dd-b447185c2f8e"
+_type = "texture"
+source = "particles/billboards/comet.png"
+generate_mips = true
+normal_map = false

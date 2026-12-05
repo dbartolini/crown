@@ -1,0 +1,46 @@
+_guid = "21014fd9-c0ab-4e57-a3f8-d1d60932b701"
+_type = "material"
+shader = "particle+ALBEDO_MAP"
+textures = [
+	{
+		_guid = "e03b63db-ecd9-449d-bdfa-90d1fc7bdff0"
+		_type = "texture_sampler"
+		name = "u_albedo_map"
+		texture = "particles/dirt 2"
+	}
+]
+uniforms = [
+	{
+		_guid = "27c1e623-d1c9-402a-9a2d-b6715c678c2b"
+		_type = "uniform_vector4"
+		name = "u_albedo"
+		value = {
+			w = 0
+			x = 1
+			y = 1
+			z = 1
+		}
+	}
+	{
+		_guid = "ae9d3386-4bf3-45b4-affa-02a9e7f8ac24"
+		_type = "uniform_vector4"
+		name = "u_metallic"
+		value = {
+			w = 0
+			x = 0
+			y = 0
+			z = 0
+		}
+	}
+	{
+		_guid = "dd756c3a-407b-4456-b41a-efecd2305053"
+		_type = "uniform_vector4"
+		name = "u_roughness"
+		value = {
+			w = 0
+			x = 1
+			y = 0
+			z = 0
+		}
+	}
+]

@@ -14,6 +14,10 @@ unit = [
 level = [
 	"levels/mover"
 ]
+particles = [
+	"particles/effect5"
+	"particles/effect6"
+]
 font = [
 	"core/game/hud/debug"
 ]

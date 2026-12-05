@@ -4,20 +4,51 @@ editor = {
 	camera = {
 		orthographic_size = 6.6574621199999999
 		position = [
-			22.404024100000001
-			-41.641006500000003
-			10.2001104
+			15.063870400000001
+			-4.6907877899999999
+			12.042921099999999
 		]
 		rotation = [
-			-0.182457015
-			0.045151974999999997
-			-0.235785842
-			0.95345467299999997
+			-0.18601167199999999
+			-0.070134244900000003
+			0.34589850900000002
+			0.91697061099999999
 		]
-		target_distance = 106.715034
+		target_distance = 89.155860899999993
 		view_type = 0
 	}
 }
+particles = [
+	{
+		_guid = "a239392f-8b22-4630-8229-1bbc6f9f71a9"
+		_type = "particles_instance"
+		autoplay = true
+		editor = {
+			hidden = false
+			locked = false
+			name = "nova"
+		}
+		name = "particles/electric_nova/nova"
+		position = [
+			-4.6517801299999997
+			16.251304600000001
+			2.0631926100000002
+		]
+		rotation = [
+			0
+			0
+			0
+			1
+		]
+		scale = [
+			1
+			1
+			1
+		]
+		variables = [
+		]
+	}
+]
 skydome_unit = "core/units/skydome/skydome"
 sounds = [
 	{
@@ -1145,6 +1176,7 @@ units = [
 							]
 							bounciness = 0.90000000000000002
 							break_force = 40
+							enable_collisions = false
 							lower_limit = -1.5707963267948966
 							max_motor_impulse = 0
 							other_actor = "44799a08-ed2a-5d57-95bd-408b5986770f"
@@ -1342,6 +1374,7 @@ units = [
 								0
 							]
 							break_force = 30
+							enable_collisions = false
 							linear_lower_limit = [
 								0
 								0
@@ -1386,7 +1419,7 @@ units = [
 								1
 							]
 							position = [
-								-0.9
+								-0.90000000000000002
 								0
 								-0.15833333333333333
 							]

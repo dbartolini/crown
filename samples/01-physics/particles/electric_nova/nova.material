@@ -1,0 +1,12 @@
+_guid = "68c29ac0-5703-46b1-93ba-d90f3e5ece1b"
+_type = "material"
+shader_library = "particles/flipbook"
+shader = "particle_flipbook+ADDITIVE+ALBEDO_MAP+NO_FOG+NO_LIGHT+ROTATION"
+textures = [
+	{ _guid = "8ef23db9-312b-4413-9f16-c2e664f28d32" _type = "texture_sampler" name = "u_albedo_map" texture = "particles/electric_nova/nova" }
+]
+uniforms = [
+	{ _guid = "09a68007-61e2-4445-b81b-7d4fc91d220c" _type = "uniform_vector4" name = "u_frame_grid" value = { x = 1 y = 2 z = 0 w = 0 } }
+	{ _guid = "00c3b9e6-afba-4206-964d-ca176e60b8f0" _type = "uniform_vector4" name = "u_frame_rate" value = { x = 9 y = 0 z = 0 w = 0 } }
+	{ _guid = "d1fe33c9-e7c4-405b-925b-805f41b53767" _type = "uniform_vector4" name = "u_flipbook_count" value = { x = 3 y = 0 z = 0 w = 0 } }
+]

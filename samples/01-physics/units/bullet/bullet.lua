@@ -4,6 +4,7 @@ Bullet = Bullet or {
 }
 
 local data = Bullet.data
+local MIN_IMPACT_SPEED = 18
 
 -- Called after units are spawned into a world.
 function Bullet.spawned(world, units)
@@ -44,6 +45,17 @@ end
 
 function Bullet.collision_begin(world, unit, other_unit, actor, other_actor, position, normal, distance)
 	World.play_sound(world, "sfx/bounce", false, 1.0, 200, position)
+
+	local physics_world = World.physics_world(world)
+	local velocity = PhysicsWorld.actor_linear_velocity(physics_world, actor)
+	if Vector3.length(velocity) >= MIN_IMPACT_SPEED then
+		local z_axis = Vector3.normalize(-normal)
+		-- Use a different reference when the impact normal is almost vertical.
+		local reference = math.abs(z_axis.z) > 0.999 and Vector3.forward() or Vector3.up()
+		local x_axis = Vector3.normalize(Vector3.cross(reference, z_axis))
+		local y_axis = Vector3.cross(z_axis, x_axis)
+		World.play_particles(world, "particles/effect5", position, Quaternion.look(y_axis, z_axis))
+	end
 end
 
 return Bullet

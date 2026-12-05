@@ -1,0 +1,743 @@
+_guid = "e09eeddf-fdca-40a7-b46e-c67bfab0e7e6"
+_type = "particles"
+clouds = [
+	{
+		_guid = "4e4dcd15-b5ff-4733-9e5c-0a365f740b9e"
+		_type = "particle_cloud"
+		bounds_max = [
+			12
+			12
+			9
+		]
+		bounds_min = [
+			2
+			2
+			-3
+		]
+		capacity = 10
+		lifetime_min = "2.3999999999999999"
+		lifetime_max = "2.3999999999999999"
+		channels = [
+			{
+				_guid = "18b09d4b-1199-43d4-b8f1-0ea3db863988"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "6029ec3e-8c41-4366-85ac-c53e85ddb9ac"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data1"
+					}
+					{
+						_guid = "90249603-c92e-40fa-ab88-2af7bea5a73a"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data1"
+					}
+					{
+						_guid = "bd117659-dfb6-4077-83c4-e88c3570525c"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data1"
+					}
+					{
+						_guid = "c03b54da-b0ee-4e54-a2ad-276a58bac66b"
+						_type = "particle_mapping"
+						component = "w"
+						lane = "w"
+						register = "i_data1"
+					}
+				]
+				name = "color"
+				type = "Vector4"
+			}
+			{
+				_guid = "28553594-7f4a-4134-8f1e-19cae7ee9683"
+				_type = "particle_channel"
+				mappings = [
+				]
+				name = "lifetime"
+				type = "float"
+			}
+			{
+				_guid = "4495b94c-3037-4ee8-9889-85d301d0e587"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "e6f73aa2-bbd7-40fc-a65a-3d724a74843b"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "w"
+						register = "i_data0"
+					}
+				]
+				name = "size"
+				type = "float"
+			}
+			{
+				_guid = "5ad7b71c-ef64-449d-ab2c-1c01062d8195"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "6cf92896-7115-4451-88bd-acc8fabbc09b"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data0"
+					}
+					{
+						_guid = "cea2e00b-dd09-49e6-8512-ed612b275ca6"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data0"
+					}
+					{
+						_guid = "f8379edc-d2b9-4d60-90f9-956a6c08d9e6"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data0"
+					}
+				]
+				name = "position"
+				type = "Vector3"
+			}
+			{
+				_guid = "a0dca09e-1ca0-490d-97e6-edb4a95c6d63"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "00c20bfb-7ea3-4909-aca5-7b2cccf931b8"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data2"
+					}
+					{
+						_guid = "9a2d04b9-be2d-4963-bcc3-4b131942cef3"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data2"
+					}
+					{
+						_guid = "e69062af-af56-40cd-8b0b-d76f23ddda39"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data2"
+					}
+				]
+				name = "velocity"
+				type = "Vector3"
+			}
+			{
+				_guid = "ea8d052d-fdf9-4f92-bf20-e14aae8dfc1b"
+				_type = "particle_channel"
+				mappings = [
+				]
+				name = "age"
+				type = "float"
+			}
+		]
+		emission_duration = 5
+		emitters = [
+			{
+				_guid = "4e517c65-97e5-48bd-983d-f636eec750a3"
+				_type = "particle_emission_rate"
+				min = "2.5"
+				max = "2.5"
+				scale = [
+					{ _type = "particle_rate_key" time = 0 value = 1 }
+					{ _type = "particle_rate_key" time = 1 value = 1 }
+				]
+			}
+		]
+		init = [
+			{
+				_guid = "6276f3a6-6765-4987-b7d4-99b763817443"
+				_type = "particle_velocity_linear"
+				min_x = "2.5"
+				min_y = "2.5"
+				min_z = "12"
+				max_x = "2.5"
+				max_y = "2.5"
+				max_z = "12"
+			}
+			{
+				_guid = "fef827bf-8229-4fa0-9a07-4838fd08d93b"
+				_type = "particle_position_point"
+				x = "4"
+				y = "4"
+				z = "0"
+			}
+		]
+		material = "particles/billboards/stretched"
+		name = "stretched"
+		sort = false
+		space = "local"
+		update = [
+			{ _type = "particle_size_over_lifetime"
+				min = "1.25"
+				max = "1.25"
+				scale = [
+					{ _type = "particle_scale_key" time = 0 value = 1 }
+					{ _type = "particle_scale_key" time = 1 value = 1 }
+				]
+			}
+			{
+				_guid = "12495da8-a7f9-437c-a5df-3d2ae0f99aa9"
+				_type = "particle_tint_over_lifetime"
+				keys = [
+					{
+						_guid = "be5380b1-524e-4450-92be-b5e6e5de4dff"
+						_type = "particle_color_key"
+						color = [
+							0.88486571756323151
+							1
+							0.074824117681864588
+						]
+						time = 0.13855218855218859
+					}
+					{
+						_guid = "d195bc5d-3fb7-4954-beee-615133fad910"
+						_type = "particle_color_key"
+						color = [
+							1
+							0
+							0.072147917786506532
+						]
+						time = 0
+					}
+					{
+						_guid = "fdb8acb1-34cd-4c00-804d-5b6bcfaad36a"
+						_type = "particle_color_key"
+						color = [
+							0
+							0.13550012819642943
+							1
+						]
+						time = 1
+					}
+				]
+			}
+			{
+				_guid = "311ed6f6-d14e-4525-bfbf-729067b26d73"
+				_type = "particle_acceleration"
+				x = "0"
+				y = "0"
+				z = "-10"
+			}
+		]
+	}
+	{
+		_guid = "cd407162-f71b-426c-b99e-d595d811fc8e"
+		_type = "particle_cloud"
+		bounds_max = [
+			5
+			5
+			9
+		]
+		bounds_min = [
+			-5
+			-5
+			-3
+		]
+		capacity = 10
+		lifetime_min = "2.3999999999999999"
+		lifetime_max = "2.3999999999999999"
+		channels = [
+			{
+				_guid = "5f8f1da1-1dd3-47e3-bed1-77f327329d5a"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "1b76f73f-9d81-4b85-9dd6-516aacb8419d"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data0"
+					}
+					{
+						_guid = "d87a0c86-8d8a-4396-8901-fee263ed0b34"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data0"
+					}
+					{
+						_guid = "f01e8939-b61c-40ee-82b5-1d9d9ccdcd08"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data0"
+					}
+				]
+				name = "position"
+				type = "Vector3"
+			}
+			{
+				_guid = "6e132dd8-891e-42ea-b1da-a4a16b565f13"
+				_type = "particle_channel"
+				mappings = [
+				]
+				name = "age"
+				type = "float"
+			}
+			{
+				_guid = "cf0ea184-3f61-47a9-b32f-b854bb89cb74"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "11bae34d-b130-432d-ae26-e9e836522ce9"
+						_type = "particle_mapping"
+						component = "w"
+						lane = "w"
+						register = "i_data1"
+					}
+					{
+						_guid = "23a51026-7580-4bd6-b14b-3f5c8042ab1d"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data1"
+					}
+					{
+						_guid = "2bfc6d91-a7ff-48b8-b869-c246f98fd89d"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data1"
+					}
+					{
+						_guid = "f14b249e-17cb-4e70-9f97-9c7854950edd"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data1"
+					}
+				]
+				name = "color"
+				type = "Vector4"
+			}
+			{
+				_guid = "d2439dd4-71b7-4606-a3dc-1b92986b0b68"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "340b001a-d0c4-4086-b066-1700617d090b"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "w"
+						register = "i_data0"
+					}
+				]
+				name = "size"
+				type = "float"
+			}
+			{
+				_guid = "e0ff7544-d15a-42d4-a916-2da690163253"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "6efd9e23-babb-4a4f-bc5c-6cb32207d933"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data2"
+					}
+					{
+						_guid = "f31d772e-c5b1-47f4-9a23-af681855e7b3"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data2"
+					}
+					{
+						_guid = "f95cc246-31ce-4e03-af91-28c0432f44ba"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data2"
+					}
+				]
+				name = "velocity"
+				type = "Vector3"
+			}
+			{
+				_guid = "f280c8a8-3b1a-4e0a-ac13-02da10a8adc8"
+				_type = "particle_channel"
+				mappings = [
+				]
+				name = "lifetime"
+				type = "float"
+			}
+		]
+		emission_duration = 5
+		emitters = [
+			{
+				_guid = "30f924d0-aab2-4ec7-9b8e-d8fc1eb6bbd2"
+				_type = "particle_emission_rate"
+				min = "2.5"
+				max = "2.5"
+				scale = [
+					{ _type = "particle_rate_key" time = 0 value = 1 }
+					{ _type = "particle_rate_key" time = 1 value = 1 }
+				]
+			}
+		]
+		init = [
+			{
+				_guid = "07e19ded-46b6-45cd-8f70-a27bf41a3155"
+				_type = "particle_velocity_linear"
+				min_x = "2.5"
+				min_y = "2.5"
+				min_z = "12"
+				max_x = "2.5"
+				max_y = "2.5"
+				max_z = "12"
+			}
+			{
+				_guid = "76083be6-cfc8-4367-9db5-990ca607a812"
+				_type = "particle_position_point"
+				x = "-3"
+				y = "-3"
+				z = "0"
+			}
+		]
+		material = "particles/billboards/aligned"
+		name = "aligned"
+		sort = false
+		space = "local"
+		update = [
+			{ _type = "particle_size_over_lifetime"
+				min = "1.25"
+				max = "1.25"
+				scale = [
+					{ _type = "particle_scale_key" time = 0 value = 1 }
+					{ _type = "particle_scale_key" time = 1 value = 1 }
+				]
+			}
+			{
+				_guid = "afcd4000-3c75-466b-a99a-6053d8d01442"
+				_type = "particle_acceleration"
+				x = "0"
+				y = "0"
+				z = "-10"
+			}
+			{
+				_guid = "d2e2006e-5eb1-438b-a3cb-d51ceb146a2e"
+				_type = "particle_tint_over_lifetime"
+				keys = [
+					{
+						_guid = "1da6f4a0-995e-4b9b-9e87-6f5600683c0b"
+						_type = "particle_color_key"
+						color = [
+							0.20999999999999999
+							0.93999999999999995
+							1
+						]
+						time = 1
+					}
+					{
+						_guid = "74f21561-3c60-4898-9f48-912f240f5eca"
+						_type = "particle_color_key"
+						color = [
+							0.20999999999999999
+							0.93999999999999995
+							1
+						]
+						time = 0
+					}
+					{
+						_guid = "8bc8f474-45f1-4ee1-81ae-aec94f631457"
+						_type = "particle_color_key"
+						color = [
+							0.20999999999999999
+							0.93999999999999995
+							1
+						]
+						time = 0.93999999999999995
+					}
+					{
+						_guid = "bc9e62cb-fd0b-4b16-93e4-7d6de5cbe280"
+						_type = "particle_color_key"
+						color = [
+							0.20999999999999999
+							0.93999999999999995
+							1
+						]
+						time = 0.059999999999999998
+					}
+				]
+			}
+			{ _type = "particle_opacity_over_lifetime"
+				scale = [
+					{ _type = "particle_opacity_key" time = 0 value = 0 }
+					{ _type = "particle_opacity_key" time = 0.06 value = 1 }
+					{ _type = "particle_opacity_key" time = 0.94 value = 1 }
+					{ _type = "particle_opacity_key" time = 1 value = 0 }
+				]
+			}
+		]
+	}
+	{
+		_guid = "f8d2c953-3b3a-46d6-969d-4359939ad567"
+		_type = "particle_cloud"
+		bounds_max = [
+			-2
+			-2
+			9
+		]
+		bounds_min = [
+			-12
+			-12
+			-3
+		]
+		capacity = 10
+		lifetime_min = "2.3999999999999999"
+		lifetime_max = "2.3999999999999999"
+		channels = [
+			{
+				_guid = "35441116-e272-4b9c-b667-75e9c1a58529"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "10717d33-cc94-49b6-962a-1352c8397409"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data0"
+					}
+					{
+						_guid = "862ee7ef-3db7-4e4c-89a7-14f974d4a6a1"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data0"
+					}
+					{
+						_guid = "eb6eb406-6a07-482d-9f3c-b5233d673315"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data0"
+					}
+				]
+				name = "position"
+				type = "Vector3"
+			}
+			{
+				_guid = "3c39abba-d5c2-401c-a839-097196bcc566"
+				_type = "particle_channel"
+				mappings = [
+				]
+				name = "lifetime"
+				type = "float"
+			}
+			{
+				_guid = "5222a9b1-e7cb-4f8c-bdfe-a03a241d063e"
+				_type = "particle_channel"
+				mappings = [
+				]
+				name = "age"
+				type = "float"
+			}
+			{
+				_guid = "92f7f524-67b9-4e06-b318-0571785f1b9d"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "514cba1c-032f-4398-8348-776ec9246e3a"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "w"
+						register = "i_data0"
+					}
+				]
+				name = "size"
+				type = "float"
+			}
+			{
+				_guid = "bf4ac709-20cb-4e78-afbb-40b81589f325"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "2444f6ea-17c3-4db4-97ba-cd03786cd7c2"
+						_type = "particle_mapping"
+						component = "w"
+						lane = "w"
+						register = "i_data1"
+					}
+					{
+						_guid = "4b2ec42f-22d4-4d75-af85-966ba1bb0dcd"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data1"
+					}
+					{
+						_guid = "61a07512-62d2-4c0e-b70b-b78632ce2703"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data1"
+					}
+					{
+						_guid = "fe67d254-506f-4311-b370-bbe625723bb3"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data1"
+					}
+				]
+				name = "color"
+				type = "Vector4"
+			}
+			{
+				_guid = "cdd4dd07-9792-4d40-b209-0121c631dc0e"
+				_type = "particle_channel"
+				mappings = [
+					{
+						_guid = "5048754c-4561-4911-8d52-16dd8b831a06"
+						_type = "particle_mapping"
+						component = "x"
+						lane = "x"
+						register = "i_data2"
+					}
+					{
+						_guid = "83e3b5c3-4a01-45f3-8500-022308dcedb9"
+						_type = "particle_mapping"
+						component = "y"
+						lane = "y"
+						register = "i_data2"
+					}
+					{
+						_guid = "a2d5af37-69d6-4bd7-81df-cb7d9f378b41"
+						_type = "particle_mapping"
+						component = "z"
+						lane = "z"
+						register = "i_data2"
+					}
+				]
+				name = "velocity"
+				type = "Vector3"
+			}
+		]
+		emission_duration = 5
+		emitters = [
+			{
+				_guid = "83ca5fcb-ddc3-4489-b72a-d1f06f8dc198"
+				_type = "particle_emission_rate"
+				min = "2.5"
+				max = "2.5"
+				scale = [
+					{ _type = "particle_rate_key" time = 0 value = 1 }
+					{ _type = "particle_rate_key" time = 1 value = 1 }
+				]
+			}
+		]
+		init = [
+			{
+				_guid = "347f47e7-201a-4f09-8e6f-050b1e0a6699"
+				_type = "particle_velocity_linear"
+				min_x = "2.5"
+				min_y = "2.5"
+				min_z = "12"
+				max_x = "2.5"
+				max_y = "2.5"
+				max_z = "12"
+			}
+			{
+				_guid = "d01912fe-82ab-46ca-b5d7-97e35c3fd784"
+				_type = "particle_position_point"
+				x = "-10"
+				y = "-10"
+				z = "0"
+			}
+		]
+		material = "particles/billboards/upright"
+		name = "upright"
+		sort = false
+		space = "local"
+		update = [
+			{ _type = "particle_size_over_lifetime"
+				min = "1.25"
+				max = "1.25"
+				scale = [
+					{ _type = "particle_scale_key" time = 0 value = 1 }
+					{ _type = "particle_scale_key" time = 1 value = 1 }
+				]
+			}
+			{
+				_guid = "934bc686-2c56-4122-82c7-8fedd95458ee"
+				_type = "particle_acceleration"
+				x = "0"
+				y = "0"
+				z = "-10"
+			}
+			{
+				_guid = "b2019c34-7512-44af-8099-63f8c2a586eb"
+				_type = "particle_tint_over_lifetime"
+				keys = [
+					{
+						_guid = "08dec4b9-38a5-432a-9984-f432745b8d12"
+						_type = "particle_color_key"
+						color = [
+							0.81000000000000005
+							0.84999999999999998
+							1
+						]
+						time = 0.059999999999999998
+					}
+					{
+						_guid = "28feedb1-d072-4cc7-b6cb-ee41450767b7"
+						_type = "particle_color_key"
+						color = [
+							0.81000000000000005
+							0.84999999999999998
+							1
+						]
+						time = 1
+					}
+					{
+						_guid = "b8b8f2a2-4ed7-49fe-be78-a0a22b945a8e"
+						_type = "particle_color_key"
+						color = [
+							0.81000000000000005
+							0.84999999999999998
+							1
+						]
+						time = 0.93999999999999995
+					}
+					{
+						_guid = "f9b54d18-3038-4144-bc2a-08f0a9048345"
+						_type = "particle_color_key"
+						color = [
+							0.81000000000000005
+							0.84999999999999998
+							1
+						]
+						time = 0
+					}
+				]
+			}
+			{ _type = "particle_opacity_over_lifetime"
+				scale = [
+					{ _type = "particle_opacity_key" time = 0 value = 0 }
+					{ _type = "particle_opacity_key" time = 0.06 value = 1 }
+					{ _type = "particle_opacity_key" time = 0.94 value = 1 }
+					{ _type = "particle_opacity_key" time = 1 value = 0 }
+				]
+			}
+		]
+	}
+]
+lifetime = 4
+loop = true
+variables = [
+]

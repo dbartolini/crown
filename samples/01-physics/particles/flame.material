@@ -1,0 +1,12 @@
+_guid = "234e1a93-9456-409d-a72d-d63fc037d3b6"
+_type = "material"
+shader_library = "particles/flipbook"
+shader = "particle_flipbook+ADDITIVE+ALBEDO_MAP+NO_LIGHT"
+textures = [
+	{ _guid = "4be5b7fb-b0fc-4f67-8c03-376b88fdf373" _type = "texture_sampler" name = "u_albedo_map" texture = "particles/flame" }
+]
+uniforms = [
+	{ _guid = "dabeab6e-c61b-402b-abe9-3c9ff078e316" _type = "uniform_vector4" name = "u_frame_grid" value = { x = 5 y = 5 z = 0 w = 0 } }
+	{ _guid = "f8fc2e52-1b9d-429f-9ea9-de7f494c1fcd" _type = "uniform_vector4" name = "u_frame_rate" value = { x = 25 y = 0 z = 0 w = 0 } }
+	{ _guid = "35409248-bf23-40d9-8c96-75caae0902d8" _type = "uniform_vector4" name = "u_flipbook_count" value = { x = 1 y = 0 z = 0 w = 0 } }
+]

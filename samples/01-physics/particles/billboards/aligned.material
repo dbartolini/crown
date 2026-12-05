@@ -1,0 +1,12 @@
+_guid = "9ff467e5-5ad0-4f25-8191-bd62a6c04a0c"
+_type = "material"
+shader = "particle+ALBEDO_MAP+NO_FOG+NO_LIGHT+VELOCITY_ALIGNED"
+textures = [
+	{
+		_guid = "f9f6a1c9-f174-4284-98d3-75f2b436f289"
+		_type = "texture_sampler"
+		name = "u_albedo_map"
+		texture = "particles/billboards/comet"
+	}
+]
+uniforms = []

@@ -139,6 +139,9 @@ function Game.update(dt)
 			PhysicsWorld.actor_set_linear_velocity(Game.physics_world, bullet_actor, Vector3.zero())
 			PhysicsWorld.actor_set_angular_velocity(Game.physics_world, bullet_actor, Vector3.zero())
 
+			local position = PhysicsWorld.actor_world_position(Game.physics_world, bullet_actor)
+			World.play_particles(GameBase.world, "particles/effect6", position)
+
 			-- Teleport bullet somewhere player can't see it.
 			PhysicsWorld.actor_teleport_world_position(Game.physics_world, bullet_actor, Vector3(0, 0, -100))
 
@@ -257,6 +260,13 @@ function Game.update(dt)
 	-- Draw crosshair.
 	local win_w, win_h = Device.resolution()
 	Gui.rect(GameBase.screen_gui, Vector2(win_w/2, win_h/2), Vector2(4, 4), Color4(255, 0, 255, 255))
+
+	-- Draw frame timing.
+	local font = "core/game/hud/debug"
+	local font_size = 16
+	local timing = string.format("dt: %.2f ms  FPS: %.1f", dt * 1000, dt > 0 and 1 / dt or 0)
+	local timing_extents = Gui.text_extents(GameBase.screen_gui, font_size, timing, font)
+	Gui.text(GameBase.screen_gui, Vector2(win_w - timing_extents.x - 10, win_h - font_size - 10), font_size, timing, font, "core/game/hud/debug")
 
 	GameBase.draw_help({{ key = k("f1"), desc = "Toggle help" },
 		{ key = k("w/a/s/d"), desc = "Walk" },

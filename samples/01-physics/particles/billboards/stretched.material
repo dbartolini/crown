@@ -1,0 +1,24 @@
+_guid = "f1177826-d893-4597-a685-2d1e6c9fb06c"
+_type = "material"
+shader = "particle+ALBEDO_MAP+NO_FOG+NO_LIGHT+VELOCITY_STRETCH"
+textures = [
+	{
+		_guid = "32265cfd-20af-4ea7-b9d8-12a8426a3176"
+		_type = "texture_sampler"
+		name = "u_albedo_map"
+		texture = "particles/billboards/comet"
+	}
+]
+uniforms = [
+	{
+		_guid = "720b188b-3f35-4b69-a690-f3bf45ad53ca"
+		_type = "uniform_vector4"
+		name = "u_velocity_stretch"
+		value = {
+			w = 0
+			x = 0.17000000000000001
+			y = 0
+			z = 0
+		}
+	}
+]

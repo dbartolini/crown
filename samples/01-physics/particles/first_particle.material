@@ -1,0 +1,12 @@
+_guid = "47b2cb5c-79af-4841-946b-78331756a76a"
+_type = "material"
+shader = "particle+ALBEDO_MAP+NO_FOG+NO_LIGHT"
+textures = [
+	{
+		_guid = "f283f321-8ba0-451a-bdcc-bbbdb066551c"
+		_type = "texture_sampler"
+		name = "u_albedo_map"
+		texture = "particles/dirt 2"
+	}
+]
+uniforms = []

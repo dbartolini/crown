@@ -1,0 +1,19 @@
+_guid = "ab7d45eb-2d61-4f5f-a661-cc8d27bbe090"
+_type = "texture"
+generate_mips = false
+normal_map = false
+output = {
+	android = {
+		format = "BC1"
+	}
+	html5 = {
+		format = "BC1"
+	}
+	linux = {
+		format = "BC1"
+	}
+	windows = {
+		format = "BC1"
+	}
+}
+source = "particles/flame.png"
