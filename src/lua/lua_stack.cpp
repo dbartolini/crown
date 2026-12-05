@@ -7,6 +7,7 @@
 #include "device/device.h"
 #include "lua/lua_environment.h"
 #include "lua/lua_stack.inl"
+#include "world/particles.h"
 
 namespace crown
 {
@@ -30,6 +31,15 @@ void LuaStack::push_args(const ArgType::Enum *arg_types, const Arg *args, u32 nu
 		default: CE_FATAL("Unknown argument type"); break;
 		}
 	}
+}
+
+u32 LuaStack::check_particle_instance(const ParticleManager &manager, s32 id)
+{
+	const u32 instance = check_id(id);
+	if (!manager.has(instance))
+		luaL_error(L, "Stale particle instance ID");
+
+	return instance;
 }
 
 bool LuaStack::is_vector3(int i)
@@ -71,6 +81,7 @@ const char *LuaStack::type_name(int i)
 			case WORLD_MARKER:                   return "World";
 			case SCRIPT_WORLD_MARKER:            return "ScriptWorld";
 			case SOUND_WORLD_MARKER:             return "SoundWorld";
+			case PARTICLE_MANAGER_MARKER:        return "Particles";
 			case PHYSICS_WORLD_MARKER:           return "PhysicsWorld";
 			case ANIMATION_STATE_MACHINE_MARKER: return "AnimationStateMachine";
 			default: break;

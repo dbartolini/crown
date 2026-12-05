@@ -13,11 +13,14 @@
 #include "resource/mesh_skeleton_resource.h"
 #include "resource/shader_resource.h"
 #include "resource/types.h"
+#include "world/particles.h"
 #include "world/types.h"
 #include <bgfx/bgfx.h>
 
 namespace crown
 {
+struct ViewLighting;
+
 struct CullableType
 {
 	enum Enum
@@ -25,7 +28,8 @@ struct CullableType
 		MESH,
 		SPRITE,
 		LOD_GROUP,
-		LIGHT
+		LIGHT,
+		PARTICLES
 	};
 };
 
@@ -84,6 +88,7 @@ struct RenderWorld
 		, UnitManager &um
 		, Pipeline &pl
 		, SceneGraph &sg
+		, ParticleStorage &particles
 		);
 
 	///
@@ -449,6 +454,12 @@ struct RenderWorld
 		, UnitId skydome_unit
 		, DebugLine &dl
 		);
+
+	///
+	void bind_lighting(const ViewLighting &lighting);
+
+	///
+	void bind_fog(const ViewLighting &lighting);
 
 	/// Sets whether to @a enable debug drawing
 	void enable_debug_drawing(bool enable);
@@ -910,6 +921,7 @@ struct RenderWorld
 	bool _debug_drawing;
 	MeshManager _mesh_manager;
 	SpriteManager _sprite_manager;
+	ParticleManager _particle_manager;
 	LodGroupManager _lod_group_manager;
 	LightManager _light_manager;
 

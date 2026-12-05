@@ -184,6 +184,15 @@ inline u32 LuaStack::get_id(int i)
 #endif
 }
 
+inline u32 LuaStack::check_id(s32 i)
+{
+	const lua_Number n = luaL_checknumber(L, i);
+	if (!(n >= 0 && n <= UINT32_MAX) || n != (u32)n)
+		luaL_argerror(L, i, "expected an unsigned 32-bit integer");
+
+	return (u32)n;
+}
+
 inline StringId32 LuaStack::get_string_id_32(int i)
 {
 	return StringId32(get_string(i));
@@ -253,6 +262,15 @@ inline PhysicsWorld *LuaStack::get_physics_world(int i)
 	PhysicsWorld *p = (PhysicsWorld *)get_pointer(i);
 	check_marker(i, p, PHYSICS_WORLD_MARKER, "PhysicsWorld");
 	return p;
+}
+
+inline ParticleManager *LuaStack::get_particle_manager(s32 i)
+{
+	void *p = lua_touserdata(L, i);
+	if (!is_pointer(i) || p == NULL || *(const u32 *)p != PARTICLE_MANAGER_MARKER)
+		luaL_typerror(L, i, "Particles");
+
+	return (ParticleManager *)p;
 }
 
 inline SoundWorld *LuaStack::get_sound_world(int i)

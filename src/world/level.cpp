@@ -12,10 +12,11 @@
 
 namespace crown
 {
-Level::Level(const LevelResource *level_resource, UnitId *unit_lookup)
+Level::Level(const LevelResource *level_resource, UnitId *unit_lookup, u32 *particle_lookup)
 	: _marker(LEVEL_MARKER)
 	, _resource(level_resource)
 	, _unit_lookup(unit_lookup)
+	, _particle_lookup(particle_lookup)
 {
 	list::init_head(_node);
 }
@@ -43,8 +44,13 @@ namespace level
 {
 	Level *create(Allocator &a, const LevelResource *level_resource)
 	{
-		Level *l = (Level *)a.allocate(sizeof(*l) + level_resource->num_units*sizeof(UnitId), alignof(Level));
-		return new (l) Level(level_resource, (UnitId *)&l[1]);
+		const u32 size = sizeof(Level)
+			+ level_resource->num_units * sizeof(UnitId)
+			+ level_resource->num_particles * sizeof(u32);
+		Level *l = (Level *)a.allocate(size, alignof(Level));
+		UnitId *units = (UnitId *)&l[1];
+		u32 *particles = (u32 *)(units + level_resource->num_units);
+		return new (l) Level(level_resource, units, particles);
 	}
 
 	void destroy(Allocator &a, Level *level)

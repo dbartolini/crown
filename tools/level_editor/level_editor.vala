@@ -387,10 +387,12 @@ public class LevelEditorApplication : Gtk.Application
 		{ "create-unit",          on_create_unit,          "(ss)",  null },
 		{ "create-state-machine", on_create_state_machine, "(sss)", null },
 		{ "create-material",      on_create_material,      "(ss)",  null },
+		{ "create-particles",     on_create_particles,     "(ss)",  null },
 		{ "create-package",       on_create_package_file,  "(ss)",  null },
 		{ "open-containing",      on_open_containing,      "s",     null },
 		{ "texture-settings",     on_texture_settings,     "s",     null },
 		{ "state-machine-editor", on_state_machine_editor, "s",     null },
+		{ "particle-editor",      on_particle_editor,      "s",     null },
 		{ "open-object",          on_open_object,          "(ss)",  null },
 		{ "reveal-resource",      on_reveal,               "(iss)", null },
 	};
@@ -408,6 +410,7 @@ public class LevelEditorApplication : Gtk.Application
 	const int LEVEL_TREE_KIND_SOUND = 3;
 	const int LEVEL_TREE_KIND_UNIT = 4;
 	const int LEVEL_TREE_KIND_UNKNOWN = 5;
+	public const int LEVEL_TREE_KIND_PARTICLES = 6;
 
 	// Command line options
 	public uint _launcher_watch_id;
@@ -482,6 +485,8 @@ public class LevelEditorApplication : Gtk.Application
 	public TextureSettingsDialog _texture_settings_dialog;
 	public UnitEditor _unit_editor_dialog;
 	public StateMachineEditor _state_machine_editor;
+	public ParticleEditor _particle_editor;
+	public bool _particle_frame_requested;
 	public ObjectEditor _object_editor;
 	public MaterialEditor _material_editor;
 	public ThumbnailCache _thumbnail_cache;
@@ -1392,6 +1397,15 @@ public class LevelEditorApplication : Gtk.Application
 		}
 	}
 
+	public bool on_particle_preview_frame(Gtk.Widget widget, Gdk.FrameClock clock)
+	{
+		_particle_frame_requested = false;
+		if (_editor.is_connected())
+			_editor_viewport.frame();
+
+		return GLib.Source.REMOVE;
+	}
+
 	public void handle_message(RuntimeInstance ri, ConsoleClient client, string msg_type, GLib.HashTable<string, Value?> msg)
 	{
 		if (msg_type == "message") {
@@ -1473,6 +1487,39 @@ public class LevelEditorApplication : Gtk.Application
 				, loop
 				);
 			_database.add_restore_point((int)ActionType.CREATE_OBJECTS, new Guid?[] { id }, ActionTypeFlags.FROM_SERVER);
+		} else if (msg_type == "particle_preview_frame") {
+			if (ri == _editor && !_particle_frame_requested) {
+				_particle_frame_requested = true;
+				_editor_viewport.add_tick_callback(on_particle_preview_frame);
+			}
+		} else if (msg_type == "particles_spawned") {
+			Guid id = Guid.parse((string)msg["id"]);
+			string name = (string)msg["name"];
+			GLib.GenericArray<GLib.Value?> pos = (GLib.GenericArray<GLib.Value?>)msg["position"];
+			GLib.GenericArray<GLib.Value?> rot = (GLib.GenericArray<GLib.Value?>)msg["rotation"];
+			GLib.GenericArray<GLib.Value?> scl = (GLib.GenericArray<GLib.Value?>)msg["scale"];
+			bool autoplay = (bool)msg["autoplay"];
+			_database.create(id, STRING_ID_64(OBJECT_TYPE_PARTICLES_INSTANCE, 0xac683c49a9cf7cca));
+			_database.set_resource(id
+				, _database.property_index(id, STRING_ID_64("name", 0xd4c943cba60c270b))
+				, name
+				);
+			PlacedParticles effect = PlacedParticles(_database, id);
+			effect.set_local_pose(Vector3.from_array(pos)
+				, Quaternion.from_array(rot)
+				, Vector3.from_array(scl)
+				);
+			_database.set_bool(id
+				, _database.property_index(id, STRING_ID_64("autoplay", 0x54ec06246b117a04))
+				, autoplay
+				);
+			_database.set_name(id, _level.add_object_name(_level._particle_names, name));
+			StringId64 particles = STRING_ID_64("particles", 0xa8193123526fad64);
+			_database.add_to_set(_level._id, _database.property_index(_level._id, particles), id);
+			_database.add_restore_point((int)ActionType.CREATE_OBJECTS
+				, new Guid?[] { id }
+				, ActionTypeFlags.FROM_SERVER
+				);
 		} else if (msg_type == "move_objects") {
 			GLib.HashTable<string, Value?> ids           = (GLib.HashTable<string, Value?>)msg["ids"];
 			GLib.HashTable<string, Value?> new_positions = (GLib.HashTable<string, Value?>)msg["new_positions"];
@@ -2562,6 +2609,44 @@ public class LevelEditorApplication : Gtk.Application
 		_state_machine_editor.set_state_machine(state_machine_name);
 	}
 
+	public void on_particle_editor_saved()
+	{
+		compile_and_reload.begin(on_particles_reloaded);
+	}
+
+	public void on_particles_reloaded(GLib.Object? source, GLib.AsyncResult result)
+	{
+		if (compile_and_reload.end(result) && _particle_editor != null)
+			_particle_editor.preview("restart");
+	}
+
+	public void on_particle_editor(GLib.SimpleAction action, GLib.Variant? param)
+	{
+		string name = param.get_string();
+		if (_particle_editor == null) {
+			_particle_editor = new ParticleEditor(this
+				, _preferences_dialog
+				, _data_compiler
+				, _project
+				, "core/editors/particle_editor"
+				, "127.0.0.1"
+				, 10845
+				);
+			_particle_editor.set_transient_for(_level_editor_window);
+			_particle_editor.saved.connect(on_particle_editor_saved);
+			_runtimes.add(_particle_editor._runtime);
+			this.add_window(_particle_editor);
+		}
+
+#if CROWN_GTK3
+		_particle_editor.show_all();
+#else
+		_particle_editor.show();
+#endif
+		_particle_editor.present();
+		_particle_editor.set_particles(name);
+	}
+
 	public void on_open_object(GLib.SimpleAction action, GLib.Variant? param)
 	{
 		string resource_type = (string)param.get_child_value(0);
@@ -2662,6 +2747,10 @@ public class LevelEditorApplication : Gtk.Application
 			_unit_editor_dialog.close_and_unload();
 		if (_state_machine_editor != null)
 			_state_machine_editor.close_and_unload();
+
+		if (_particle_editor != null)
+			_particle_editor.close_and_unload();
+
 		if (_object_editor != null)
 			_object_editor.close_and_unload();
 		if (_material_editor != null)
@@ -2694,6 +2783,14 @@ public class LevelEditorApplication : Gtk.Application
 			_material_editor.destroy();
 			_material_editor = null;
 		}
+
+		if (_particle_editor != null) {
+			yield _particle_editor._editor_viewport.stop_runtime();
+			_runtimes.remove(_particle_editor._runtime);
+			_particle_editor.destroy();
+			_particle_editor = null;
+		}
+
 		if (_object_editor != null) {
 			_object_editor.destroy();
 			_object_editor = null;
@@ -2917,6 +3014,9 @@ public class LevelEditorApplication : Gtk.Application
 			return;
 		} else if (resource_type == OBJECT_TYPE_STATE_MACHINE) {
 			activate_action("state-machine-editor", resource_name);
+			return;
+		} else if (resource_type == OBJECT_TYPE_PARTICLES) {
+			activate_action("particle-editor", resource_name);
 			return;
 		} else if (resource_type == "lua") {
 			app = _preferences_dialog._external_editor_lua.get_app_info();
@@ -3203,13 +3303,15 @@ public class LevelEditorApplication : Gtk.Application
 			_project_browser._folder_view._list_view.queue_draw();
 			_project_browser._tree_view.queue_draw();
 
-			// Apply editor changes to reloaded units.
+			// Apply editor changes to reloaded objects.
 			var sb = new GLib.StringBuilder();
 			GLib.GenericArray<Guid?> unit_ids = new GLib.GenericArray<Guid?>();
 			_level.units(ref unit_ids);
 			Unit.generate_change_commands(sb, unit_ids.data, _database);
 			for (int i = 0; i < unit_ids.length; ++i)
 				sb.append(LevelEditorApi.unit_freeze(unit_ids[i]));
+
+			PlacedParticles.generate_sync_commands(sb, _level.particles(), _level);
 
 			_editor.send_script(sb.str);
 			_editor_viewport.frame();
@@ -3368,7 +3470,9 @@ public class LevelEditorApplication : Gtk.Application
 				continue;
 
 			StringId64 object_type = _database.object_type(object_id);
-			if (object_type != STRING_ID_64(OBJECT_TYPE_UNIT, 0xe0a48d0be9a7453f) && object_type != STRING_ID_64(OBJECT_TYPE_SOUND_SOURCE, 0xbe0fa879e7a28684))
+			if (object_type != STRING_ID_64(OBJECT_TYPE_UNIT, 0xe0a48d0be9a7453f)
+				&& object_type != STRING_ID_64(OBJECT_TYPE_SOUND_SOURCE, 0xbe0fa879e7a28684)
+				&& object_type != STRING_ID_64(OBJECT_TYPE_PARTICLES_INSTANCE, 0xac683c49a9cf7cca))
 				continue;
 
 			object_ids.add(object_id);
@@ -4006,6 +4110,23 @@ public class LevelEditorApplication : Gtk.Application
 			case OBJECT_TYPE_MATERIAL:
 				do_create_material(dir_name, res_name);
 				break;
+			case OBJECT_TYPE_PARTICLES:
+				string path = _project.absolute_path(GLib.Path.build_filename(dir_name
+					, ResourceId.path(type, res_name)
+					));
+				Database db = new Database(_project, null);
+				create_particle_object_types(db);
+				Guid template_id;
+				int err = db.add_from_resource_path(out template_id, PARTICLE_TEMPLATE);
+				if (err == LoadError.SUCCESS) {
+					Guid resource = Guid.new_guid();
+					db.duplicate_one(template_id, resource);
+					err = db.dump(path, resource);
+				}
+
+				if (err < 0)
+					loge("Failed to create particles %s".printf(res_name));
+				break;
 			case OBJECT_TYPE_STATE_MACHINE:
 				string skeleton_name = num_params > 2 ? (string)param.get_child_value(2) : "";
 				do_create_state_machine(dir_name, res_name, skeleton_name);
@@ -4036,6 +4157,9 @@ public class LevelEditorApplication : Gtk.Application
 			break;
 		case OBJECT_TYPE_MATERIAL:
 			title = _("Material Name");
+			break;
+		case OBJECT_TYPE_PARTICLES:
+			title = _("Particle Effect Name");
 			break;
 		case OBJECT_TYPE_STATE_MACHINE:
 			title = _("State Machine Name");
@@ -4256,6 +4380,11 @@ public class LevelEditorApplication : Gtk.Application
 	public void on_create_material(GLib.SimpleAction action, GLib.Variant? param)
 	{
 		on_create_resource(param, ProjectStore.RowKind.RESOURCE, OBJECT_TYPE_MATERIAL, 2);
+	}
+
+	public void on_create_particles(GLib.SimpleAction action, GLib.Variant? param)
+	{
+		on_create_resource(param, ProjectStore.RowKind.RESOURCE, OBJECT_TYPE_PARTICLES, 2);
 	}
 
 	public void on_open_containing(GLib.SimpleAction action, GLib.Variant? param)
@@ -4625,7 +4754,7 @@ public class LevelEditorApplication : Gtk.Application
 		_database.objects_changed(new Guid?[] { id }, 0u);
 	}
 
-	public void level_tree_object_aspect(Guid id, out int kind, out string icon_name)
+	public void level_tree_object_aspect(out int kind, out string icon_name, Guid id)
 	{
 		kind = LEVEL_TREE_KIND_UNKNOWN;
 		icon_name = IconTheme.LEVEL_OBJECT_UNKNOWN;
@@ -4634,6 +4763,12 @@ public class LevelEditorApplication : Gtk.Application
 		if (object_type == STRING_ID_64(OBJECT_TYPE_SOUND_SOURCE, 0xbe0fa879e7a28684)) {
 			kind = LEVEL_TREE_KIND_SOUND;
 			icon_name = IconTheme.LEVEL_OBJECT_SOUND;
+			return;
+		}
+
+		if (object_type == STRING_ID_64(OBJECT_TYPE_PARTICLES_INSTANCE, 0xac683c49a9cf7cca)) {
+			kind = LEVEL_TREE_KIND_PARTICLES;
+			icon_name = IconTheme.OBJECT_SPRITE;
 			return;
 		}
 

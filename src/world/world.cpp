@@ -24,6 +24,7 @@
 #include "world/debug_line.h"
 #include "world/gui.h"
 #include "world/level.h"
+#include "world/particles.h"
 #include "world/physics_world.h"
 #include "world/render_world.h"
 #include "world/scene_graph.h"
@@ -160,6 +161,7 @@ World::World(Allocator &a
 	, UnitManager &um
 	, LuaEnvironment &env
 	, Pipeline &pl
+	, ParticleStorage &particles
 	)
 	: _marker(WORLD_MARKER)
 	, _allocator(&a)
@@ -191,7 +193,15 @@ World::World(Allocator &a
 {
 	_lines = create_debug_line(true);
 	_scene_graph   = CE_NEW(*_allocator, SceneGraph)(*_allocator, um);
-	_render_world  = CE_NEW(*_allocator, RenderWorld)(*_allocator, rm, sm, mm, um, pl, *_scene_graph);
+	_render_world  = CE_NEW(*_allocator, RenderWorld)(*_allocator
+		, rm
+		, sm
+		, mm
+		, um
+		, pl
+		, *_scene_graph
+		, particles
+		);
 	_physics_world = CE_NEW(*_allocator, PhysicsWorld)(*_allocator, rm, um, *_scene_graph, *_lines);
 	_sound_world   = sound_world::create(*_allocator, rm);
 	_script_world  = CE_NEW(*_allocator, ScriptWorld)(*_allocator, um, rm, env, *this);
@@ -674,6 +684,7 @@ void World::update(f32 dt)
 	process_world_events();
 	update_animations(dt);
 	update_scene(dt);
+	_render_world->_particle_manager.update(dt);
 }
 
 void World::render(const Matrix4x4 &view, const Matrix4x4 &cull_proj, const Matrix4x4 &persp, const Vector4 &viewport)
@@ -1012,6 +1023,17 @@ Level *World::load_level(StringId64 name, u32 flags, const Vector3 &pos, const Q
 	const UnitResource *ur = level_resource::unit_resource(lr);
 
 	Level *level = level::create(*_allocator, lr);
+	if (lr->num_particles != 0) {
+		const Quaternion rotation = flags & SpawnFlags::OVERRIDE_ROTATION
+			? rot
+			: QUATERNION_IDENTITY;
+		const Vector3 position = flags & SpawnFlags::OVERRIDE_POSITION ? pos : VECTOR3_ZERO;
+		const Matrix4x4 pose = from_quaternion_translation(rotation, position);
+		if (!_render_world->_particle_manager.play_level(level->_particle_lookup, *lr, pose)) {
+			level::destroy(*_allocator, level);
+			return NULL;
+		}
+	}
 
 	// Create IDs for units.
 	for (u32 i = 0; i < ur->num_units; ++i)
@@ -1045,6 +1067,13 @@ Level *World::load_level(StringId64 name, u32 flags, const Vector3 &pos, const Q
 
 void World::destroy_level(Level &level)
 {
+	ParticleManager &particles = _render_world->_particle_manager;
+	for (u32 i = 0; i < level._resource->num_particles; ++i) {
+		const u32 id = level._particle_lookup[i];
+		if (particles.has(id))
+			particles.destroy(id);
+	}
+
 	post_unit_destroyed_events(level._unit_lookup, level._resource->num_units);
 	list::remove(level._node);
 	level::destroy(*_allocator, &level);
@@ -1171,6 +1200,7 @@ void World::reload_units(const UnitResource *old_unit, const UnitResource *new_u
 
 void World::unit_destroyed_callback(UnitId unit)
 {
+	_render_world->_particle_manager.on_unit_destroyed(unit);
 	CameraId inst = camera_instance(unit);
 	if (is_valid(inst))
 		camera_destroy(inst);

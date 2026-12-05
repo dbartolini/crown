@@ -46,6 +46,8 @@ struct RenderSettings
 	u32 msaa_quality;
 	Vector2 lights_cookie_atlas_size; ///< Fixed total size of the shared light cookie atlas.
 	f32 render_scale;
+	u32 particle_bytes_limit; // Maximum live scalar-array storage, at most 64 MiB.
+	u32 particle_slots_limit; // Maximum reserved particle slots, at most 262144.
 };
 
 struct RenderConfigResource

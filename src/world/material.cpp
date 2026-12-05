@@ -23,7 +23,7 @@ Material::Material(Allocator &a)
 	CE_UNUSED(a);
 }
 
-void Material::bind(u8 view, u32 depth) const
+void Material::bind_state() const
 {
 	using namespace material_resource;
 
@@ -72,6 +72,11 @@ void Material::bind(u8 view, u32 depth) const
 
 	bgfx::setState(_shader.state | BGFX_STATE_MSAA);
 	bgfx::setStencil(_shader.stencil_front, _shader.stencil_back);
+}
+
+void Material::bind(u8 view, u32 depth) const
+{
+	bind_state();
 	bgfx::submit(view, _shader.program, depth);
 }
 

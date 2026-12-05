@@ -51,6 +51,7 @@
 #include "resource/resource_package.h"
 #include "world/animation_state_machine.h"
 #include "world/material_manager.h"
+#include "world/particles.h"
 #include "world/physics.h"
 #include "world/physics_world.h"
 #include "world/render_world.h"
@@ -131,6 +132,7 @@ RESOURCE_TYPE(mesh)
 RESOURCE_TYPE(mesh_skeleton)
 RESOURCE_TYPE(mesh_animation)
 RESOURCE_TYPE(package)
+RESOURCE_TYPE(particles)
 RESOURCE_TYPE(physics_config)
 RESOURCE_TYPE(render_config)
 RESOURCE_TYPE(lua)
@@ -465,6 +467,7 @@ Device::Device(const DeviceOptions &opts, ConsoleServer &cs)
 	, _unit_manager(NULL)
 	, _lua_environment(NULL)
 	, _pipeline(NULL)
+	, _particle_storage(NULL)
 	, _display(NULL)
 	, _window(NULL)
 	, _timestep_policy(TimestepPolicy::VARIABLE)
@@ -636,6 +639,8 @@ bool Device::frame()
 	if (CE_UNLIKELY(!_needs_draw))
 		return false;
 	_pipeline->begin_frame();
+	_particle_storage->_particles_skipped = 0;
+	_particle_storage->_draws_skipped = 0;
 
 	const s64 time = time::now();
 	const s64 raw_dt_ticks = time - _last_time;
@@ -704,6 +709,8 @@ bool Device::frame()
 	RECORD_FLOAT("render.gpu", f32(1000.0*f64(stats->gpuTimeEnd - stats->gpuTimeBegin)/stats->gpuTimerFreq));
 	RECORD_FLOAT("render.wait_submit", f32(1000.0*f64(stats->waitSubmit)/stats->cpuTimerFreq));
 	RECORD_FLOAT("render.wait_render", f32(1000.0*f64(stats->waitRender)/stats->cpuTimerFreq));
+	RECORD_FLOAT("render.particles_skipped", (f32)_particle_storage->_particles_skipped);
+	RECORD_FLOAT("render.particle_draws_skipped", (f32)_particle_storage->_draws_skipped);
 	RECORD_FLOAT("render.draw_calls", f32(stats->numDraw));
 	RECORD_FLOAT("render.compute_calls", f32(stats->numCompute));
 	RECORD_FLOAT("render.blit_calls", f32(stats->numBlit));
@@ -887,6 +894,10 @@ int Device::main_loop()
 	_resource_loader->register_fallback(RESOURCE_TYPE_STATE_MACHINE,    STRING_ID_64("core/fallback/fallback", 0xd09058ae71962248));
 	_resource_loader->register_fallback(RESOURCE_TYPE_UNIT,             STRING_ID_64("core/fallback/fallback", 0xd09058ae71962248));
 
+	// Bundled particle streams are already aligned in the package.
+	const ResourceManager::LoadFunction load_particles = is_bundle
+		? NULL
+		: particles_resource_internal::load;
 	_resource_manager = CE_NEW(_allocator, ResourceManager)(*_resource_loader);
 	_resource_manager->register_type(RESOURCE_TYPE_CONFIG,           RESOURCE_VERSION_CONFIG,           config_resource_internal::load,  config_resource_internal::unload,  NULL,                               NULL);
 	_resource_manager->register_type(RESOURCE_TYPE_FONT,             RESOURCE_VERSION_FONT,             NULL,                            NULL,                              NULL,                               NULL);
@@ -896,6 +907,7 @@ int Device::main_loop()
 	_resource_manager->register_type(RESOURCE_TYPE_MESH_SKELETON,    RESOURCE_VERSION_MESH_SKELETON,    NULL,                            NULL,                              NULL,                               NULL);
 	_resource_manager->register_type(RESOURCE_TYPE_MESH_ANIMATION,   RESOURCE_VERSION_MESH_ANIMATION,   NULL,                            NULL,                              NULL,                               NULL);
 	_resource_manager->register_type(RESOURCE_TYPE_PACKAGE,          RESOURCE_VERSION_PACKAGE,          package_resource_internal::load, NULL,                              NULL,                               NULL);
+	_resource_manager->register_type(RESOURCE_TYPE_PARTICLES,        RESOURCE_VERSION_PARTICLES,        load_particles,                  NULL,                              NULL,                               NULL);
 	_resource_manager->register_type(RESOURCE_TYPE_PHYSICS_CONFIG,   RESOURCE_VERSION_PHYSICS_CONFIG,   NULL,                            NULL,                              NULL,                               NULL);
 	_resource_manager->register_type(RESOURCE_TYPE_RENDER_CONFIG,    RESOURCE_VERSION_RENDER_CONFIG,    NULL,                            NULL,                              NULL,                               NULL);
 	_resource_manager->register_type(RESOURCE_TYPE_STAT_CONFIG,      RESOURCE_VERSION_STAT_CONFIG,      NULL,                            NULL,                              NULL,                               NULL);
@@ -1059,6 +1071,9 @@ int Device::main_loop()
 
 	if (!_options._headless)
 		_input_manager = CE_NEW(_allocator, InputManager)(default_allocator());
+
+	_particle_storage = CE_NEW(_allocator, ParticleStorage)(default_allocator());
+	_particle_storage->init_geometry();
 	_unit_manager     = CE_NEW(_allocator, UnitManager)(default_allocator());
 	_lua_environment  = CE_NEW(_allocator, LuaEnvironment)();
 	_lua_environment->register_console_commands(*_console_server);
@@ -1081,6 +1096,11 @@ int Device::main_loop()
 	_render_config_package->flush();
 
 	_render_config_resource = (RenderConfigResource *)_resource_manager->get(RESOURCE_TYPE_RENDER_CONFIG, _boot_config.render_config_name);
+	const RenderSettings settings = merged_render_settings(this);
+	CE_ENSURE(settings.particle_bytes_limit <= particles_resource::MAX_BYTES
+		&& settings.particle_slots_limit <= particles_resource::MAX_SLOTS);
+	_particle_storage->_byte_limit = settings.particle_bytes_limit;
+	_particle_storage->_slot_limit = settings.particle_slots_limit;
 
 	_stat_config_package = create_resource_package(_boot_config.stat_config_name);
 	_stat_config_package->load();
@@ -1174,6 +1194,7 @@ void Device::shutdown()
 	_pipeline->destroy();
 	_pipeline->destroy_exports();
 	bgfx::frame(); // Wait for pending uploads to finish.
+	CE_DELETE(_allocator, _particle_storage);
 	CE_DELETE(_allocator, _pipeline);
 	CE_DELETE(_allocator, _lua_environment);
 	save_game_globals::shutdown();
@@ -1290,6 +1311,7 @@ World *Device::create_world()
 		, *_unit_manager
 		, *_lua_environment
 		, *_pipeline
+		, *_particle_storage
 		);
 
 	list::add(world->_node, _worlds);
@@ -1339,6 +1361,7 @@ void Device::refresh(const char *json)
 			|| resource_type == RESOURCE_TYPE_MATERIAL
 			|| resource_type == RESOURCE_TYPE_MESH
 			|| resource_type == RESOURCE_TYPE_MESH_ANIMATION
+			|| resource_type == RESOURCE_TYPE_PARTICLES
 			|| resource_type == RESOURCE_TYPE_RENDER_CONFIG
 			|| resource_type == RESOURCE_TYPE_SOUND
 			|| resource_type == RESOURCE_TYPE_SPRITE
@@ -1351,6 +1374,28 @@ void Device::refresh(const char *json)
 		if (is_type_reloadable
 			&& _resource_manager->can_get(resource_type, resource_name, ResourceManager::CanGetFlags::STRICT)
 			) {
+			if (resource_type == RESOURCE_TYPE_PARTICLES) {
+				Array<ParticleManager *> managers(ta);
+				ListNode *cur;
+				list_for_each(cur, &_worlds)
+				{
+					World *w = (World *)container_of(cur, World, _node);
+					array::push_back(managers, &w->_render_world->_particle_manager);
+				}
+
+				if (!ParticleManager::reload(*_particle_storage
+					, *_resource_manager
+					, resource_name
+					, managers
+					))
+					loge(DEVICE
+						, "Could not restart instances of '%s' after reload"
+						, resource.c_str()
+						);
+
+				continue;
+			}
+
 			const void *old_resource = _resource_manager->get(resource_type, resource_name);
 			const void *new_resource = _resource_manager->reload(resource_type, resource_name);
 
@@ -1404,10 +1449,13 @@ void Device::refresh(const char *json)
 			} else if (resource_type == RESOURCE_TYPE_RENDER_CONFIG) {
 				if (_render_config_resource == old_resource) {
 					_render_config_resource = (RenderConfigResource *)new_resource;
+					const RenderSettings settings = merged_render_settings(this);
+					_particle_storage->_byte_limit = settings.particle_bytes_limit;
+					_particle_storage->_slot_limit = settings.particle_slots_limit;
 					_pipeline->destroy();
 					_pipeline->create(_width
 						, _height
-						, merged_render_settings(this)
+						, settings
 						, _options._export_path.empty() ? NULL : _options._export_path.c_str()
 						, _pipeline->_output
 						);

@@ -20,10 +20,11 @@ struct Level
 	u32 _marker;
 	const LevelResource *_resource;
 	UnitId *_unit_lookup;
+	u32 *_particle_lookup;
 	ListNode _node;
 
 	///
-	Level(const LevelResource *level_resource, UnitId *unit_lookup);
+	Level(const LevelResource *level_resource, UnitId *unit_lookup, u32 *particle_lookup);
 
 	///
 	~Level();

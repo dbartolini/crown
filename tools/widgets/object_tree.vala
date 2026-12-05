@@ -23,7 +23,8 @@ public class ObjectTree : Gtk.Box
 	public delegate void SetObjectVisibleDelegate(Guid id, bool visible);
 	public delegate bool SelectionLockedDelegate(Guid id);
 	public delegate void SetSelectionLockedDelegate(Guid id, bool locked);
-	public delegate void ObjectAspectDelegate(Guid id, out int kind, out string icon_name);
+	///
+	public delegate void ObjectAspectDelegate(out int kind, out string icon_name, Guid id);
 	public delegate void ContextMenuDelegate(GLib.Menu menu, Guid?[] selection);
 
 	public struct FlattenedSetKey
@@ -152,6 +153,8 @@ public class ObjectTree : Gtk.Box
 	public signal void selection_changed(Guid?[] selection);
 	public signal void object_activated(Guid id);
 	public signal void objects_edited(Guid?[] object_ids);
+	///
+	public signal bool populate_set_menu(GLib.Menu menu, Guid owner_id, string set_name);
 
 	public ObjectTree(DatabaseEditor database_editor, SortMode initial_sort = SortMode.NAME)
 	{
@@ -449,12 +452,12 @@ public class ObjectTree : Gtk.Box
 		_tree_store.foreach(refresh_selection_lock);
 	}
 
-	public void object_aspect(Guid id, out int kind, out string icon_name)
+	public void object_aspect(out int kind, out string icon_name, Guid id)
 	{
 		kind = 0;
 		icon_name = IconTheme.LEVEL_OBJECT_UNIT;
 		if (_object_aspect_func != null)
-			_object_aspect_func(id, out kind, out icon_name);
+			_object_aspect_func(out kind, out icon_name, id);
 	}
 
 	public bool refresh_object_aspect(Gtk.TreeModel model, Gtk.TreePath path, Gtk.TreeIter iter)
@@ -468,7 +471,7 @@ public class ObjectTree : Gtk.Box
 		Guid id = (Guid)val;
 		int kind;
 		string icon_name;
-		object_aspect(id, out kind, out icon_name);
+		object_aspect(out kind, out icon_name, id);
 		_tree_store.set(iter
 			, Column.OBJECT_KIND
 			, kind
@@ -596,6 +599,9 @@ public class ObjectTree : Gtk.Box
 
 	public void append_set_add(GLib.Menu menu, Guid owner_id, PropertyDefinition def, string label)
 	{
+		if (populate_set_menu(menu, owner_id, def.name))
+			return;
+
 		GLib.MenuItem item = new GLib.MenuItem(label, null);
 		item.set_action_and_target_value("database.add"
 			, new GLib.Variant.tuple({ owner_id.to_string(), def.name }));
@@ -1100,7 +1106,7 @@ public class ObjectTree : Gtk.Box
 
 		int object_kind;
 		string object_icon;
-		object_aspect(child_id, out object_kind, out object_icon);
+		object_aspect(out object_kind, out object_icon, child_id);
 
 		Gtk.TreeIter child_iter;
 		_tree_store.insert_with_values(out child_iter
@@ -1129,6 +1135,12 @@ public class ObjectTree : Gtk.Box
 		add_object_set(child_iter, child_id);
 	}
 
+	// A set can share a tree row with an earlier set without changing ownership.
+	public virtual SetRowKey set_row_key(StringId64 object_type, SetRowKey set_key)
+	{
+		return set_key;
+	}
+
 	public void insert_object_in_set(SetRowKey set_key, Guid child_id)
 	{
 		StringId64 object_type = _database.object_type(set_key.id);
@@ -1144,7 +1156,7 @@ public class ObjectTree : Gtk.Box
 			return;
 		}
 
-		unowned Gtk.TreeIter? set_iter_ptr = _set_rows.lookup(set_key);
+		unowned Gtk.TreeIter? set_iter_ptr = _set_rows.lookup(set_row_key(object_type, set_key));
 		if (set_iter_ptr != null)
 			insert_object_child((Gtk.TreeIter)set_iter_ptr, child_id, set_key);
 	}
@@ -1222,7 +1234,9 @@ public class ObjectTree : Gtk.Box
 				child_valid = _tree_store.iter_children(out child_iter, (Gtk.TreeIter)owner_iter_ptr);
 			}
 		} else {
-			unowned Gtk.TreeIter? set_iter_ptr = _set_rows.lookup(set_key);
+			unowned Gtk.TreeIter? set_iter_ptr = _set_rows.lookup(set_row_key(object_type
+				, set_key
+				));
 			assert(set_iter_ptr != null);
 			child_valid = _tree_store.iter_children(out child_iter, (Gtk.TreeIter)set_iter_ptr);
 		}
@@ -1285,7 +1299,7 @@ public class ObjectTree : Gtk.Box
 				if (_object_aspect_func != null) {
 					int kind;
 					string icon_name;
-					object_aspect(id, out kind, out icon_name);
+					object_aspect(out kind, out icon_name, id);
 
 					Value val;
 					_tree_store.get_value(object_iter, Column.OBJECT_KIND, out val);
@@ -1393,7 +1407,10 @@ public class ObjectTree : Gtk.Box
 
 			SetRowKey set_key = SetRowKey(id, set_index);
 			Gtk.TreeIter? children_parent = parent_iter;
-			if (!objects_set_flattened(object_type, set_index)) {
+			SetRowKey row_key = set_row_key(object_type, set_key);
+			if (row_key.set_index != set_index) {
+				children_parent = _set_rows.lookup(row_key);
+			} else if (!objects_set_flattened(object_type, set_index)) {
 				Gtk.TreeIter set_iter;
 				_tree_store.insert_with_values(out set_iter
 					, parent_iter
@@ -1455,7 +1472,7 @@ public class ObjectTree : Gtk.Box
 				unowned ObjectTypeInfo? info = _database.type_info(_database.object_type(id));
 				int object_kind;
 				string object_icon;
-				object_aspect(id, out object_kind, out object_icon);
+				object_aspect(out object_kind, out object_icon, id);
 
 				Gtk.TreeIter object_iter;
 				_tree_store.insert_with_values(out object_iter

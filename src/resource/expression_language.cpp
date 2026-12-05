@@ -3,6 +3,7 @@
 #include "core/strings/string.inl"
 #include "resource/expression_language.inl"
 #include <limits.h> // UINT_MAX
+#include <math.h>
 #include <stdlib.h> // strtof
 #include <string.h> // memmove
 #if CROWN_PLATFORM_WINDOWS
@@ -115,7 +116,18 @@ namespace expression_language
 		return fu.f;
 	}
 
-	bool run(const unsigned *byte_code, const float *variables, Stack &stack, ComputeFunction compute_function)
+	bool is_constant(const u32 *byte_code)
+	{
+		return byte_code[0] != BC_END
+			&& bc_mask(byte_code[0]) != BC_PUSH_VAR
+			&& byte_code[1] == BC_END;
+	}
+
+	bool run(Stack &stack
+		, const u32 *byte_code
+		, const f32 *variables
+		, ComputeFunction compute_function
+		)
 	{
 		if (compute_function == NULL)
 			compute_function = default_compute_function;
@@ -166,7 +178,24 @@ namespace expression_language
 	/// program. (A list of tokens in reverse polish notation form.)
 	struct Token
 	{
-		enum TokenType { EMPTY, NUMBER, FUNCTION, VARIABLE, LEFT_PARENTHESIS, RIGHT_PARENTHESIS };
+		enum Enum
+		{
+			EMPTY,
+			NUMBER,
+			FUNCTION,
+			VARIABLE,
+			LEFT_PARENTHESIS,
+			RIGHT_PARENTHESIS,
+			UNKNOWN,
+			COUNT
+		};
+
+		Enum type;
+		union
+		{
+			u32 id;    // FUNCTION and VARIABLE tokens.
+			f32 value; // NUMBER tokens.
+		};
 
 		Token()
 			: type(EMPTY)
@@ -174,29 +203,23 @@ namespace expression_language
 		{
 		}
 
-		explicit Token(TokenType type)
+		explicit Token(Enum type)
 			: type(type)
+			, id(0)
 		{
 		}
 
-		Token(TokenType type, unsigned id)
+		Token(Enum type, u32 id)
 			: type(type)
 			, id(id)
 		{
 		}
 
-		Token(TokenType type, float value)
+		Token(Enum type, f32 value)
 			: type(type)
 			, value(value)
 		{
 		}
-
-		TokenType type; ///< Identifies the type of the token.
-		union
-		{
-			unsigned id; ///< Id for FUNCTION and VARIABLE tokens.
-			float value; ///< Numeric value for NUMBER tokens.
-		};
 	};
 
 	namespace compile_env
@@ -212,7 +235,10 @@ namespace expression_language
 		}
 
 		/// Finds a token representing the identifier in the environment.
-		Token token_for_identifier(const CompileEnvironment &env, const char *identifier, unsigned len, Token default_token = Token(Token::NUMBER, 0.0f))
+		static Token token_for_identifier(const CompileEnvironment &env
+			, const char *identifier
+			, u32 len
+			)
 		{
 			unsigned i;
 			if ((i = find_string(identifier, len, env.num_variables, env.variable_names)) != UINT_MAX) {
@@ -222,8 +248,7 @@ namespace expression_language
 			} else if ((i = find_string(identifier, len, env.num_functions, env.function_names)) != UINT_MAX) {
 				return Token(Token::FUNCTION, i);
 			} else {
-				// CE_FATAL("Unknown identifier: %s", identifier);
-				return default_token;
+				return Token(Token::UNKNOWN);
 			}
 		}
 
@@ -245,7 +270,12 @@ namespace expression_language
 	/// is used for looking up source code identifiers.
 	/// Returns the total number of tokens. If the returned number is greater than the @a capacity, only
 	/// the first @a capacity items will be converted.
-	static unsigned tokenize(const char *p, const CompileEnvironment &env, Token *tokens, unsigned capacity)
+	static u32 tokenize(Token *tokens
+		, u32 capacity
+		, const char *p
+		, const CompileEnvironment &env
+		, CompileMode::Enum mode
+		)
 	{
 		// Determines if the next + or - is a binary or unary operator.
 		bool binary = false;
@@ -257,7 +287,8 @@ namespace expression_language
 			Token token(Token::EMPTY);
 
 			// Numbers
-			if (*p >= '0' && *p <= '9') {
+			if ((*p >= '0' && *p <= '9')
+				|| (*p == '.' && mode == CompileMode::SINGLE_VALUE && p[1] >= '0' && p[1] <= '9')) {
 				char *out;
 				token = Token(Token::NUMBER, strtof(p, &out));
 				p = out;
@@ -295,6 +326,9 @@ namespace expression_language
 				}
 				++p;
 			}
+
+			if (token.type == Token::UNKNOWN && mode == CompileMode::DEFAULT)
+				token = Token(Token::NUMBER, 0.0f);
 
 			if (token.type != Token::EMPTY) {
 				if (num_tokens == capacity)
@@ -351,7 +385,12 @@ namespace expression_language
 	/// Generates bytecode from a program in RPL token stream form.
 	/// Returns the number of byte_code tokens generated. If the returned number is > capacity, only the first
 	/// capacity items are generated.
-	static unsigned generate_bytecode(const Token *rpl, unsigned num_tokens, const CompileEnvironment &env, unsigned *byte_code, unsigned capacity)
+	static u32 generate_bytecode(u32 *byte_code
+		, u32 capacity
+		, const Token *rpl
+		, u32 num_tokens
+		, const CompileEnvironment &env
+		)
 	{
 		unsigned size = 0;
 		unsigned overflow = 0;
@@ -465,26 +504,84 @@ namespace expression_language
 		return NUM_DEFAULT_FUNCTIONS;
 	}
 
-	unsigned compile(const char *source
-		, CompileEnvironment &env
-		, unsigned *byte_code
-		, unsigned capacity
+	u32 compile(u32 *byte_code
+		, u32 capacity
+		, const char *source
+		, const CompileEnvironment &env
+		, CompileMode::Enum mode
 		)
 	{
-		unsigned num_tokens = tokenize(source, env, NULL, 0);
+		const u32 num_tokens = tokenize(NULL, 0, source, env, mode);
+		// Bound the temporary stack space used for user-entered expressions.
+		if (mode == CompileMode::SINGLE_VALUE && (num_tokens == 0 || num_tokens > 4096))
+			return 0;
 
-		// Change alloca to some other temp memory allocator if you want to
 		Token *tokens = (Token *)alloca(sizeof(Token) * num_tokens);
-		tokenize(source, env, tokens, num_tokens);
+		tokenize(tokens, num_tokens, source, env, mode);
+		if (mode == CompileMode::SINGLE_VALUE) {
+			// Track the expected number of arguments inside each pair of parentheses.
+			u32 *remaining = (u32 *)alloca(sizeof(u32) * num_tokens);
+			u32 depth = 0;
+			u32 arity = 1;
+			bool expect_operand = true;
+			for (u32 i = 0; i < num_tokens; ++i) {
+				const Token &t = tokens[i];
+				if (t.type == Token::UNKNOWN)
+					return 0;
+
+				if (t.type == Token::FUNCTION) {
+					const Function &fn = env.function_values[t.id];
+					if (env.function_names[t.id][0] == ',') {
+						if (expect_operand || depth == 0 || remaining[depth - 1] == 1)
+							return 0;
+
+						--remaining[depth - 1];
+					} else if (fn.op_code <= OP_DIV) {
+						if (expect_operand)
+							return 0;
+					} else {
+						if (!expect_operand)
+							return 0;
+
+						if (fn.op_code != OP_UNARY_MINUS && fn.op_code != OP_NOP) {
+							if (i + 1 == num_tokens
+								|| tokens[i + 1].type != Token::LEFT_PARENTHESIS)
+								return 0;
+
+							arity = fn.arity;
+						}
+					}
+
+					expect_operand = true;
+				} else if (t.type == Token::RIGHT_PARENTHESIS) {
+					if (expect_operand || depth == 0 || remaining[depth - 1] != 1)
+						return 0;
+
+					--depth;
+				} else {
+					if (!expect_operand)
+						return 0;
+
+					expect_operand = t.type == Token::LEFT_PARENTHESIS;
+					if (expect_operand) {
+						remaining[depth++] = arity;
+						arity = 1;
+					}
+				}
+			}
+
+			if (expect_operand || depth != 0)
+				return 0;
+		}
 
 		Token *rpl = (Token *)alloca(sizeof(Token) * num_tokens);
-		unsigned num_rpl = 0;
+		u32 num_rpl = 0;
 
 		FunctionStackItem *function_stack = (FunctionStackItem *)alloca(sizeof(FunctionStackItem)*num_tokens);
-		unsigned num_function_stack = 0;
+		u32 num_function_stack = 0;
 
-		int par_level = 0;
-		for (unsigned i = 0; i < num_tokens; ++i) {
+		s32 par_level = 0;
+		for (u32 i = 0; i < num_tokens; ++i) {
 			Token &token = tokens[i];
 			switch (token.type) {
 			case Token::NUMBER:
@@ -513,23 +610,50 @@ namespace expression_language
 		while (num_function_stack > 0)
 			rpl[num_rpl++] = function_stack[--num_function_stack].token;
 
+		// Check the stack before folding, which assumes all operands exist.
+		if (mode == CompileMode::SINGLE_VALUE) {
+			u32 depth = 0;
+			for (u32 i = 0; i < num_rpl; ++i) {
+				if (rpl[i].type == Token::FUNCTION) {
+					const Function &f = env.function_values[rpl[i].id];
+					if (depth < f.arity)
+						return 0;
+
+					if (f.op_code != OP_NOP)
+						depth = depth - f.arity + 1;
+				} else {
+					++depth;
+				}
+			}
+
+			if (depth != 1)
+				return 0;
+		}
+
 		fold_constants(rpl, num_rpl, env);
-		return generate_bytecode(rpl, num_rpl, env, byte_code, capacity);
+		if (mode == CompileMode::SINGLE_VALUE) {
+			for (u32 i = 0; i < num_rpl; ++i)
+				if (rpl[i].type == Token::NUMBER && !isfinite(rpl[i].value))
+					return 0;
+		}
+
+		return generate_bytecode(byte_code, capacity, rpl, num_rpl, env);
 	}
 
-	unsigned compile(const char *source
-		, unsigned num_variables
+	u32 compile(u32 *byte_code
+		, u32 capacity
+		, const char *source
+		, u32 num_variables
 		, const char **variables
-		, unsigned num_constants
+		, u32 num_constants
 		, const char **constant_names
-		, const float *constant_values
-		, unsigned *byte_code
-		, unsigned capacity
+		, const f32 *constant_values
+		, CompileMode::Enum mode
 		)
 	{
 		const char *function_names[NUM_DEFAULT_FUNCTIONS];
 		Function functions[NUM_DEFAULT_FUNCTIONS];
-		unsigned num_functions = setup_functions(function_names, functions, NUM_DEFAULT_FUNCTIONS);
+		u32 num_functions = setup_functions(function_names, functions, NUM_DEFAULT_FUNCTIONS);
 
 		CompileEnvironment env;
 		env.num_variables = num_variables;
@@ -542,7 +666,7 @@ namespace expression_language
 		env.function_values = functions;
 		env.compute_function = default_compute_function;
 
-		return compile(source, env, byte_code, capacity);
+		return compile(byte_code, capacity, source, env, mode);
 	}
 
 } // namespace expression_language

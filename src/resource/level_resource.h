@@ -10,7 +10,6 @@
 #include "core/memory/types.h"
 #include "core/strings/string_id.h"
 #include "resource/types.h"
-#include "resource/types.h"
 
 namespace crown
 {
@@ -23,9 +22,12 @@ struct LevelResource
 	u32 num_sounds;
 	u32 sounds_offset;
 	StringId64 skydome_unit;
+	u32 num_particles;
+	u32 particles_offset;
 	// StringId32[num_units]  <-- unit_names_offset
 	// UnitResource           <-- units_offset
 	// LevelSound[num_sounds] <-- sounds_offset
+	// LevelParticle[num_particles] <-- particles_offset
 };
 
 struct LevelSound
@@ -37,6 +39,24 @@ struct LevelSound
 	u32 loop;
 	StringId32 group;
 	u8 _pad[4];
+};
+
+struct LevelParticle
+{
+	StringId64 name;
+	Vector3 position;
+	Quaternion rotation;
+	Vector3 scale;
+	u32 autoplay;
+	u32 num_variables;
+	u32 variables_offset;
+	u32 _pad;
+};
+
+struct LevelParticleVariable
+{
+	StringId32 name;
+	f32 value;
 };
 
 namespace level_resource
@@ -52,6 +72,14 @@ namespace level_resource
 
 	/// Returns the sound @a i.
 	const LevelSound *get_sound(const LevelResource *lr, u32 i);
+
+	/// Returns the placed particle effect @a i.
+	const LevelParticle *get_particle(const LevelResource *lr, u32 i);
+
+	/// Returns the variable overrides of a placed particle effect.
+	const LevelParticleVariable *particle_variables(const LevelResource *lr
+		, const LevelParticle *particle
+		);
 
 } // namespace level_resource
 

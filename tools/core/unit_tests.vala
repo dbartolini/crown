@@ -2125,6 +2125,71 @@ private static void test_inherited_lod_levels()
 	}
 }
 
+public static void test_curve_fields()
+{
+	GLib.stdout.printf("test_curve_fields\n");
+
+	Database db = new Database(new Project());
+	create_particle_object_types(db);
+	StringId64 type = StringId64(OBJECT_TYPE_PARTICLE_SCALE_KEY);
+	CurveFields fields = new CurveFields(db.object_definition(type));
+	GLib.assert(fields.x.name == "time" && fields.y.name == "value");
+	Guid key = Guid.new_guid();
+	db.create(key, type);
+	db.set_string(key, db.property_index(key, StringId64("left_mode")), "free");
+	db.set_string(key, db.property_index(key, StringId64("right_mode")), "step");
+	db.set_double(key, db.property_index(key, StringId64("left_tangent")), -2.0);
+	db.set_double(key, db.property_index(key, StringId64("right_tangent")), 3.0);
+	CurvePoint?[] points = fields.read(db, { key });
+	GLib.assert(points[0].left_mode == CurveTangentMode.FREE && points[0].left_tangent == -2.0);
+	GLib.assert(points[0].right_mode == CurveTangentMode.STEP && points[0].right_tangent == 3.0);
+
+	// Read unsorted keys with independent incoming and outgoing tangents.
+	Guid owner = Guid.new_guid();
+	db.create(owner, StringId64(OBJECT_TYPE_PARTICLE_SIZE_OVER_LIFETIME));
+	string scale = """scale = [
+		{
+			_type = "particle_scale_key" time = 0.5
+			left_mode = "free" left_tangent = 2 right_mode = "step"
+		}
+		{ _type = "particle_scale_key" time = 1 }
+		{ _type = "particle_scale_key" time = 0 right_mode = "free" right_tangent = -1 }
+	]""";
+	try {
+		db.decode_object(owner, GUID_ZERO, "", SJSON.decode(scale.data[0 : scale.length]));
+	} catch (JsonSyntaxError e) {
+		GLib.assert_not_reached();
+	}
+
+	points = fields.read(db, db.get_set(owner, db.property_index(owner, StringId64("scale"))));
+	GLib.assert(points[0].right_mode == CurveTangentMode.FREE && points[0].right_tangent == -1.0);
+	GLib.assert(points[1].left_mode == CurveTangentMode.FREE && points[1].left_tangent == 2.0);
+	GLib.assert(!points[0].step_to(points[1]) && points[1].step_to(points[2]));
+	GLib.assert(points[2].left_mode == CurveTangentMode.LINEAR);
+}
+
+public static void test_gradient_fields()
+{
+	GLib.stdout.printf("test_gradient_fields\n");
+
+	Database db = new Database(new Project());
+	create_particle_object_types(db);
+	StringId64 type = StringId64(OBJECT_TYPE_PARTICLE_COLOR_KEY);
+	GradientFields fields = new GradientFields(db.object_definition(type));
+	GLib.assert(fields.is_valid() && fields.position.name == "time");
+	GLib.assert(fields.color.name == "color" && fields.alpha.type != PropertyType.DOUBLE);
+	Guid key = Guid.new_guid();
+	db.create(key, type);
+	Vector4 color = Vector4(0.75, 0.0, 0.25, 0.25);
+	fields.write(db, key, 0.375, color);
+	GradientStop?[] stops = fields.read(db, { key });
+	GLib.assert(stops[0].position == 0.375
+		&& stops[0].color.to_vector3() == color.to_vector3()
+		&& stops[0].color.w == 1.0);
+	fields = new GradientFields(db.object_definition(StringId64(OBJECT_TYPE_PARTICLE_SCALE_KEY)));
+	GLib.assert(!fields.is_valid());
+}
+
 public static void test_input_expression()
 {
 	stdout.printf("test_input_expression\n");
@@ -2137,9 +2202,166 @@ public static void test_input_expression()
 	assert(!InputExpression.parse_literal(out number, "nan"));
 }
 
+public static void test_particle_operations()
+{
+	GLib.stdout.printf("test_particle_operations\n");
+
+	Database db = new Database(new Project());
+	create_particle_object_types(db);
+	Guid cloud = Guid.new_guid();
+	db.create(cloud, StringId64(OBJECT_TYPE_PARTICLE_CLOUD));
+	DatabaseEditor editor = new DatabaseEditor(65536, db);
+	ParticleTree.add_item(editor, cloud, "init", OBJECT_TYPE_PARTICLE_POSITION_POINT);
+	ParticleTree.add_item(editor, cloud, "init", OBJECT_TYPE_PARTICLE_VELOCITY_CONE);
+	Guid[] before = particle_operations(db, cloud);
+	ParticleTree.add_item(editor, cloud, "init", OBJECT_TYPE_PARTICLE_POSITION_SEGMENT);
+	ParticleTree.add_item(editor, cloud, "init", OBJECT_TYPE_PARTICLE_VELOCITY_TANGENTIAL);
+	Guid[] after = particle_operations(db, cloud);
+	GLib.assert(db.get_set(cloud, db.property_index(cloud, StringId64("init"))).length == 2);
+	GLib.assert(!db.is_alive(before[ParticleOperationGroup.POSITION]));
+	GLib.assert(!db.is_alive(before[ParticleOperationGroup.VELOCITY]));
+	GLib.assert(db.object_type(after[ParticleOperationGroup.POSITION])
+		== StringId64(OBJECT_TYPE_PARTICLE_POSITION_SEGMENT));
+	GLib.assert(db.object_type(after[ParticleOperationGroup.VELOCITY])
+		== StringId64(OBJECT_TYPE_PARTICLE_VELOCITY_TANGENTIAL));
+	db.undo();
+	GLib.assert(db.is_alive(before[ParticleOperationGroup.VELOCITY]));
+	GLib.assert(db.is_alive(after[ParticleOperationGroup.POSITION]));
+
+	GLib.assert(db.get_string(cloud, db.property_index(cloud, StringId64("lifetime_min"))) == "1");
+	GLib.assert(db.get_string(cloud, db.property_index(cloud, StringId64("lifetime_max"))) == "1");
+	ParticleTree.add_item(editor, cloud, "init", OBJECT_TYPE_PARTICLE_SET_ROTATION);
+	Guid rotation = particle_operations(db, cloud)[ParticleOperationGroup.ROTATION];
+	uint32 speed_max = db.property_index(rotation, StringId64("angular_speed_max"));
+	GLib.assert(db.get_string(rotation, speed_max) == "0");
+
+	ParticleTree.add_item(editor, cloud, "update", OBJECT_TYPE_PARTICLE_ORBIT);
+	Guid orbit = particle_operations(db, cloud)[ParticleOperationGroup.ORBIT];
+	GLib.assert(db.object_type(orbit) == StringId64(OBJECT_TYPE_PARTICLE_ORBIT)
+		&& !ParticleTree.can_duplicate(db, orbit));
+	GLib.assert(db.get_set(orbit, db.property_index(orbit, StringId64("scale"))).length == 2);
+	GLib.assert(db.get_string(orbit, db.property_index(orbit, StringId64("speed_min"))) == "0");
+	ParticleTree.add_item(editor, cloud, "update", OBJECT_TYPE_PARTICLE_ORBIT);
+	GLib.assert(particle_operations(db, cloud)[ParticleOperationGroup.ORBIT] == orbit);
+
+	// The lifetime and speed modifiers coexist for each appearance property.
+	foreach (unowned ParticleOperation op in PARTICLE_OPERATIONS) {
+		if (op.category != ParticleOperationCategory.SIZE
+			&& op.category != ParticleOperationCategory.TINT
+			&& op.category != ParticleOperationCategory.OPACITY)
+			continue;
+
+		ParticleTree.add_item(editor, cloud, op.phase, op.type);
+		Guid id = particle_operations(db, cloud)[op.group];
+		GLib.assert(db.object_type(id) == StringId64(op.type) && !ParticleTree.can_duplicate(db, id));
+		string property = op.category == ParticleOperationCategory.TINT ? "keys" : "scale";
+		GLib.assert(db.get_set(id, db.property_index(id, StringId64(property))).length == 2);
+		if (op.group == ParticleOperationGroup.TINT_OVER_LIFETIME) {
+			GLib.assert(db.object_definition(db.object_type(id)).length == 1);
+		} else if (op.group == ParticleOperationGroup.SIZE_OVER_LIFETIME
+			|| op.group == ParticleOperationGroup.OPACITY_OVER_LIFETIME) {
+			GLib.assert(db.get_string(id, db.property_index(id, StringId64("min"))) == "1");
+			GLib.assert(db.get_string(id, db.property_index(id, StringId64("max"))) == "1");
+		}
+
+		ParticleTree.add_item(editor, cloud, op.phase, op.type);
+		GLib.assert(particle_operations(db, cloud)[op.group] == id);
+	}
+
+	GLib.assert(db.get_set(cloud, db.property_index(cloud, StringId64("init"))).length == 3);
+	GLib.assert(db.get_set(cloud, db.property_index(cloud, StringId64("update"))).length == 7);
+	db.set_string(cloud, db.property_index(cloud, StringId64("lifetime_max")), "2 * duration");
+	db.set_string(rotation, db.property_index(rotation, StringId64("angular_speed_min")), "-2");
+	Guid birth_size = particle_operations(db, cloud)[ParticleOperationGroup.SIZE_OVER_LIFETIME];
+	db.set_string(birth_size, db.property_index(birth_size, StringId64("max")), "2 * radius");
+	var encoded = db.encode_object(cloud);
+	GLib.assert(encoded.contains("init")
+		&& encoded.contains("update")
+		&& !encoded.contains("operations"));
+	Database loaded = new Database(new Project());
+	create_particle_object_types(loaded);
+	loaded.create(cloud, StringId64(OBJECT_TYPE_PARTICLE_CLOUD));
+	loaded.decode_object(cloud, GUID_ZERO, "", encoded);
+	Guid[] restored = particle_operations(loaded, cloud);
+	GLib.assert(restored[ParticleOperationGroup.ORBIT] == orbit);
+	uint32 lifetime_max = loaded.property_index(cloud, StringId64("lifetime_max"));
+	uint32 speed_min = loaded.property_index(rotation, StringId64("angular_speed_min"));
+	uint32 size_max = loaded.property_index(birth_size, StringId64("max"));
+	GLib.assert(loaded.get_string(cloud, lifetime_max) == "2 * duration");
+	GLib.assert(loaded.get_string(rotation, speed_min) == "-2");
+	GLib.assert(loaded.get_string(birth_size, size_max) == "2 * radius");
+	foreach (unowned ParticleOperation op in PARTICLE_OPERATIONS) {
+		if (op.category == ParticleOperationCategory.SIZE
+			|| op.category == ParticleOperationCategory.TINT
+			|| op.category == ParticleOperationCategory.OPACITY)
+			GLib.assert(loaded.object_type(restored[op.group]) == StringId64(op.type));
+	}
+
+	Guid channel = Guid.new_guid();
+	db.create(channel, StringId64(OBJECT_TYPE_PARTICLE_CHANNEL));
+	db.add_to_set(cloud, db.property_index(cloud, StringId64("channels")), channel);
+	GLib.assert(particle_custom_channels(db, cloud).length == 1);
+	ParticleTree.add_item(editor, cloud, "init", OBJECT_TYPE_PARTICLE_INIT_CHANNEL);
+	GLib.assert(particle_custom_channels(db, cloud).length == 0);
+
+	ParticleTree.add_item(editor, cloud, "emitters", OBJECT_TYPE_PARTICLE_EMISSION_RATE);
+	ParticleTree.add_item(editor, cloud, "emitters", OBJECT_TYPE_PARTICLE_EMISSION_RATE);
+	Guid?[] emitters = db.get_set(cloud, db.property_index(cloud, StringId64("emitters")));
+	GLib.assert(emitters.length == 1);
+	Guid rate = emitters[0];
+	GLib.assert(db.get_string(rate, db.property_index(rate, StringId64("min"))) == "10");
+	GLib.assert(db.get_string(rate, db.property_index(rate, StringId64("max"))) == "10");
+	Guid?[] keys = db.get_set(rate, db.property_index(rate, StringId64("scale")));
+	GLib.assert(keys.length == 2);
+	var scale = new CurveFields(db.object_definition(StringId64(OBJECT_TYPE_PARTICLE_RATE_KEY)));
+	GLib.assert((double)scale.y.min == 0.0 && (double)scale.y.max == 1.0);
+	CurvePoint?[] endpoints = scale.read(db, keys);
+	GLib.assert(endpoints[0].x == 0.0
+		&& endpoints[0].y == 1.0
+		&& endpoints[1].x == 1.0
+		&& endpoints[1].y == 1.0);
+
+	StringId64 size_key = StringId64(OBJECT_TYPE_PARTICLE_SCALE_KEY);
+	StringId64 opacity_key = StringId64(OBJECT_TYPE_PARTICLE_OPACITY_KEY);
+	var size = new CurveFields(db.object_definition(size_key));
+	var opacity = new CurveFields(db.object_definition(opacity_key));
+	GLib.assert((double)size.y.max > 1.0 && (double)opacity.y.max == 1.0);
+}
+
+public static void test_particle_expressions()
+{
+	GLib.stdout.printf("test_particle_expressions\n");
+
+	Database db = new Database(new Project());
+	create_particle_object_types(db);
+	Guid id = Guid.new_guid();
+	db.create(id, StringId64(OBJECT_TYPE_PARTICLE_EMISSION_RATE));
+	string json = "min = \"12.500\"";
+	try {
+		db.decode_object(id, GUID_ZERO, "", SJSON.decode(json.data[0 : json.length]));
+	} catch (JsonSyntaxError e) {
+		GLib.assert_not_reached();
+	}
+
+	uint32 rate = db.property_index(id, StringId64("min"));
+	GLib.assert(db.get_string(id, rate) == "12.500");
+	GLib.assert((string)db.encode_object(id)["min"] == "12.500");
+	db.set_string(id, rate, "100 * intensity");
+	var encoded = db.encode_object(id);
+	GLib.assert((string)encoded["min"] == "100 * intensity");
+	db.set_string(id, rate, "10");
+	GLib.assert((string)db.encode_object(id)["min"] == "10");
+	db.decode_object(id, GUID_ZERO, "", encoded);
+	GLib.assert(db.get_string(id, rate) == "100 * intensity");
+}
+
 public static int main_unit_tests()
 {
 	test_input_expression();
+	test_particle_operations();
+	test_particle_expressions();
+	test_curve_fields();
+	test_gradient_fields();
 	test_string();
 	test_sjson();
 	test_json();

@@ -169,6 +169,9 @@ struct LuaStack
 	///
 	u32 get_id(int i);
 
+	/// Reads an unsigned 32-bit integer and raises a Lua error for an invalid ID.
+	u32 check_id(s32 i);
+
 	///
 	StringId32 get_string_id_32(int i);
 
@@ -201,6 +204,12 @@ struct LuaStack
 
 	///
 	PhysicsWorld *get_physics_world(int i);
+
+	///
+	ParticleManager *get_particle_manager(s32 i);
+
+	/// Instance IDs are local to the manager that issued them.
+	u32 check_particle_instance(const ParticleManager &manager, s32 id);
 
 	///
 	SoundWorld *get_sound_world(int i);

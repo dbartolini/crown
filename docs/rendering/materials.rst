@@ -58,6 +58,22 @@ Modifying Material properties
 Once a material is assigned, you can modify its properties dynamically from Lua
 scripts using the :ref:`Material <lua_material>` API.
 
+Particle billboards
+===================
+
+With the ``particle`` shader, enable **Align to Velocity** to point the top of
+each billboard along its direction of travel in the camera plane. Particle
+rotation and spin apply relative to that direction.
+
+Leave **Velocity Stretch** at zero for alignment alone. For rain, try ``0.05``
+to lengthen each drop by the distance it travels in the camera plane in 0.05
+seconds. Particles moving straight towards the camera keep their original
+size and rotation.
+
+New clouds already map velocity to the shader. For older clouds, map the
+``x``, ``y`` and ``z`` components of the ``velocity`` channel to the
+corresponding lanes of ``i_data2``. Keep ``i_data2.w`` for rotation.
+
 Predefined shader uniforms
 ==========================
 

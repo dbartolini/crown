@@ -59,6 +59,42 @@ const string OBJECT_TYPE_UNIT                    = "unit";
 const string OBJECT_TYPE_VIGNETTE                = "vignette";
 const string OBJECT_TYPE_MESH_MATERIAL           = "mesh_material";
 
+public const string OBJECT_TYPE_PARTICLES                     = "particles";
+public const string OBJECT_TYPE_PARTICLES_INSTANCE            = "particles_instance";
+public const string OBJECT_TYPE_PARTICLE_ACCELERATION         = "particle_acceleration";
+public const string OBJECT_TYPE_PARTICLE_CHANNEL              = "particle_channel";
+public const string OBJECT_TYPE_PARTICLE_CLOUD                = "particle_cloud";
+public const string OBJECT_TYPE_PARTICLE_COLOR_KEY            = "particle_color_key";
+public const string OBJECT_TYPE_PARTICLE_EMISSION_BURST       = "particle_emission_burst";
+public const string OBJECT_TYPE_PARTICLE_EMISSION_RATE        = "particle_emission_rate";
+public const string OBJECT_TYPE_PARTICLE_RATE_KEY             = "particle_rate_key";
+public const string OBJECT_TYPE_PARTICLE_EMISSION_SUB         = "particle_emission_sub";
+public const string OBJECT_TYPE_PARTICLE_EXPONENTIAL_DRAG     = "particle_exponential_drag";
+public const string OBJECT_TYPE_PARTICLE_INIT_CHANNEL         = "particle_init_channel";
+public const string OBJECT_TYPE_PARTICLE_MAPPING              = "particle_mapping";
+public const string OBJECT_TYPE_PARTICLE_OPACITY_BY_SPEED     = "particle_opacity_by_speed";
+public const string OBJECT_TYPE_PARTICLE_OPACITY_KEY          = "particle_opacity_key";
+public const string OBJECT_TYPE_PARTICLE_OPACITY_OVER_LIFETIME = "particle_opacity_over_lifetime";
+public const string OBJECT_TYPE_PARTICLE_POSITION_BOX         = "particle_position_box";
+public const string OBJECT_TYPE_PARTICLE_POSITION_DISK        = "particle_position_disk";
+public const string OBJECT_TYPE_PARTICLE_POSITION_POINT       = "particle_position_point";
+public const string OBJECT_TYPE_PARTICLE_POSITION_SEGMENT     = "particle_position_segment";
+public const string OBJECT_TYPE_PARTICLE_POSITION_SPHERE      = "particle_position_sphere";
+public const string OBJECT_TYPE_PARTICLE_SCALE_KEY            = "particle_scale_key";
+public const string OBJECT_TYPE_PARTICLE_SET_ROTATION         = "particle_set_rotation";
+public const string OBJECT_TYPE_PARTICLE_SIZE_BY_SPEED        = "particle_size_by_speed";
+public const string OBJECT_TYPE_PARTICLE_SIZE_OVER_LIFETIME   = "particle_size_over_lifetime";
+public const string OBJECT_TYPE_PARTICLE_SPEED_LIMIT          = "particle_speed_limit";
+public const string OBJECT_TYPE_PARTICLE_ORBIT                = "particle_orbit";
+public const string OBJECT_TYPE_PARTICLE_TINT_BY_SPEED        = "particle_tint_by_speed";
+public const string OBJECT_TYPE_PARTICLE_TINT_OVER_LIFETIME   = "particle_tint_over_lifetime";
+public const string OBJECT_TYPE_PARTICLE_VARIABLE             = "particle_variable";
+public const string OBJECT_TYPE_PARTICLE_VARIABLE_OVERRIDE    = "particle_variable_override";
+public const string OBJECT_TYPE_PARTICLE_VELOCITY_CONE        = "particle_velocity_cone";
+public const string OBJECT_TYPE_PARTICLE_VELOCITY_LINEAR      = "particle_velocity_linear";
+public const string OBJECT_TYPE_PARTICLE_VELOCITY_RADIAL      = "particle_velocity_radial";
+public const string OBJECT_TYPE_PARTICLE_VELOCITY_TANGENTIAL  = "particle_velocity_tangential";
+
 // UI order reference table:
 //
 // spatial         500
@@ -2581,6 +2617,93 @@ public static void create_object_types(Database database)
 	{
 		PropertyDefinition()
 		{
+			type = PropertyType.STRING,
+			name = "name",
+			label = _("Name"),
+			deffault = "variable",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "value",
+			label = _("Value"),
+		},
+	};
+	StringId64 particle_variable_override_type
+		= database.create_object_type(OBJECT_TYPE_PARTICLE_VARIABLE_OVERRIDE, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.RESOURCE,
+			name = "name",
+			label = _("Particles"),
+			resource_type = OBJECT_TYPE_PARTICLES,
+			deffault = "core/particles/default",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.VECTOR3,
+			name = "position",
+			label = _("Position"),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.QUATERNION,
+			name = "rotation",
+			label = _("Rotation"),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.VECTOR3,
+			name = "scale",
+			label = _("Scale"),
+			deffault = VECTOR3_ONE,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.BOOL,
+			name = "autoplay",
+			label = _("Autoplay"),
+			deffault = true,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "variables",
+			label = _("Variables"),
+			object_type = particle_variable_override_type,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "editor.name",
+			deffault = "particles",
+			hidden = true,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.BOOL,
+			name = "editor.hidden",
+			hidden = true,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.BOOL,
+			name = "editor.locked",
+			hidden = true,
+		},
+	};
+	StringId64 particles_instance_type = database.create_object_type(OBJECT_TYPE_PARTICLES_INSTANCE
+		, properties
+		, 4.0, null, ObjectTypeFlags.LEAF
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
 			type = PropertyType.DOUBLE,
 			name = "editor.camera.orthographic_size",
 			deffault = Vector3(20, -20, 20).length(),
@@ -2614,6 +2737,12 @@ public static void create_object_types(Database database)
 			type = PropertyType.OBJECTS_SET,
 			name = "sounds",
 			object_type = sound_source_type,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "particles",
+			object_type = particles_instance_type,
 		},
 		PropertyDefinition()
 		{
@@ -3104,6 +3233,1150 @@ public static void create_object_types(Database database)
 		},
 	};
 	database.create_object_type(OBJECT_TYPE_UNIFORM_VECTOR4, properties);
+}
+
+public static void create_particle_object_types(Database database)
+{
+	PropertyDefinition[] properties;
+	string[] axes = { "x", "y", "z", "w" };
+	string[] registers = { "i_data0", "i_data1", "i_data2", "i_data3", "i_data4" };
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "component",
+			label = _("Component"),
+			editor = PropertyEditorType.ENUM,
+			enum_values = axes,
+			enum_labels = axes,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "register",
+			label = _("Register"),
+			editor = PropertyEditorType.ENUM,
+			enum_values = registers,
+			enum_labels = registers,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "lane",
+			label = _("Lane"),
+			editor = PropertyEditorType.ENUM,
+			enum_values = axes,
+			enum_labels = axes,
+		},
+	};
+	StringId64 mapping_type = database.create_object_type(OBJECT_TYPE_PARTICLE_MAPPING, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "name",
+			label = _("Name"),
+			deffault = "channel",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "type",
+			label = _("Type"),
+			editor = PropertyEditorType.ENUM,
+			enum_values = { "float", "int32", "Vector2", "Vector3", "Vector4" },
+			deffault = "float",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "mappings",
+			label = _("Mappings"),
+			object_type = mapping_type,
+		},
+	};
+	StringId64 channel_type = database.create_object_type(OBJECT_TYPE_PARTICLE_CHANNEL, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "channel",
+			label = _("Channel"),
+			editor = PropertyEditorType.ENUM,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "min_x",
+			label = _("Initial Minimum"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "min_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "min_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "min_w",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max_x",
+			label = _("Initial Maximum"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max_w",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+	};
+	StringId64 init_channel_type = database.create_object_type(OBJECT_TYPE_PARTICLE_INIT_CHANNEL
+		, properties
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "name",
+			label = _("Name"),
+			deffault = "variable",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "value",
+			label = _("Value"),
+		},
+	};
+	StringId64 variable_type = database.create_object_type(OBJECT_TYPE_PARTICLE_VARIABLE
+		, properties
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "time",
+			label = _("Time"),
+			min = 0.0,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "count",
+			label = _("Count"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 1.0,
+			deffault = "1",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_EMISSION_BURST, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.REFERENCE,
+			name = "target_cloud",
+			label = _("Target Cloud"),
+			object_type = STRING_ID_64(OBJECT_TYPE_PARTICLE_CLOUD, 0xf06595c4cf6acaa9),
+			deffault = GUID_ZERO,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "event",
+			label = _("Event"),
+			editor = PropertyEditorType.ENUM,
+			enum_values = { "birth", "death" },
+			enum_labels = { _("Birth"), _("Death") },
+			deffault = "birth",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "inherit_velocity",
+			label = _("Inherit Velocity"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			max = 1.0,
+			deffault = "1",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_EMISSION_SUB, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "time",
+			label = _("Time"),
+			min = 0.0,
+			max = 1.0,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "value",
+			label = _("Value"),
+			min = 0.0,
+			deffault = 1.0,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "left_mode",
+			label = _("Left Mode"),
+			editor = PropertyEditorType.ENUM,
+			enum_values = { "linear", "free", "step" },
+			enum_labels = { _("Linear"), _("Free"), _("Step") },
+			deffault = "linear",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "left_tangent",
+			label = _("Left Tangent"),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "right_mode",
+			label = _("Right Mode"),
+			editor = PropertyEditorType.ENUM,
+			enum_values = { "linear", "free", "step" },
+			enum_labels = { _("Linear"), _("Free"), _("Step") },
+			deffault = "linear",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "right_tangent",
+			label = _("Right Tangent"),
+		},
+	};
+	StringId64 scale_key_type = database.create_object_type(OBJECT_TYPE_PARTICLE_SCALE_KEY
+		, properties
+		);
+	properties[1].max = 1.0;
+	StringId64 opacity_key_type = database.create_object_type(OBJECT_TYPE_PARTICLE_OPACITY_KEY
+		, properties
+		);
+	StringId64 rate_key_type = database.create_object_type(OBJECT_TYPE_PARTICLE_RATE_KEY
+		, properties
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "min",
+			label = _("Rate Min"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "10",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max",
+			label = _("Rate Max"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "10",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "scale",
+			label = _("Scale Over Lifetime"),
+			object_type = rate_key_type,
+			editor = PropertyEditorType.CURVE,
+		},
+	};
+	StringId64 emission_rate_type = database.create_object_type(OBJECT_TYPE_PARTICLE_EMISSION_RATE
+		, properties
+		, 0.0, null, ObjectTypeFlags.LEAF
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "time",
+			label = _("Time"),
+			min = 0.0,
+			max = 1.0,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.VECTOR3,
+			name = "color",
+			label = _("Color"),
+			editor = PropertyEditorType.COLOR,
+			min = VECTOR3_ZERO,
+			max = VECTOR3_ONE,
+			deffault = VECTOR3_ONE,
+		},
+	};
+	StringId64 color_key_type = database.create_object_type(OBJECT_TYPE_PARTICLE_COLOR_KEY
+		, properties
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "x",
+			label = _("Position X"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "y",
+			label = _("Position Y"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "z",
+			label = _("Position Z"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_POSITION_POINT, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "start_x",
+			label = _("Start"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "start_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "start_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "end_x",
+			label = _("End"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "end_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "end_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_POSITION_SEGMENT, properties);
+
+	PropertyDefinition[] range =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "min_x",
+			label = _("Minimum"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "min_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "min_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max_x",
+			label = _("Maximum"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_POSITION_BOX, range);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "center_x",
+			label = _("Center"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "center_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "center_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "inner_radius",
+			label = _("Inner Radius"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "outer_radius",
+			label = _("Outer Radius"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "1",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_POSITION_SPHERE, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "center_x",
+			label = _("Center"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "center_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "center_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "normal_x",
+			label = _("Normal"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "normal_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "normal_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "inner_radius",
+			label = _("Inner Radius"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "outer_radius",
+			label = _("Outer Radius"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "1",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_POSITION_DISK, properties);
+
+	database.create_object_type(OBJECT_TYPE_PARTICLE_VELOCITY_LINEAR, range);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "direction_x",
+			label = _("Direction"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "direction_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "direction_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "angle",
+			label = _("Cone Angle"),
+			editor = PropertyEditorType.ANGLE,
+			min = 0.0,
+			max = 180.0,
+			deffault = MathUtils.rad(30.0).to_string(),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "speed_min",
+			label = _("Speed Min"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "speed_max",
+			label = _("Max"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "1",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_VELOCITY_CONE, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "origin_x",
+			label = _("Origin"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "origin_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "origin_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "speed_min",
+			label = _("Speed Min"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "speed_max",
+			label = _("Max"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "1",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_VELOCITY_RADIAL, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "origin_x",
+			label = _("Origin"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "origin_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "origin_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "axis_x",
+			label = _("Axis"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "axis_y",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "axis_z",
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "speed_min",
+			label = _("Speed Min"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "speed_max",
+			label = _("Max"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "1",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_VELOCITY_TANGENTIAL, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "x",
+			label = _("Acceleration X"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "y",
+			label = _("Acceleration Y"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "z",
+			label = _("Acceleration Z"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+		},
+	};
+	StringId64 acceleration_type = database.create_object_type(OBJECT_TYPE_PARTICLE_ACCELERATION
+		, properties
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "coefficient",
+			label = _("Drag Coefficient"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "0",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_EXPONENTIAL_DRAG, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "max_speed",
+			label = _("Maximum Speed"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.0,
+			deffault = "1",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_SPEED_LIMIT, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "rotation_min",
+			label = _("Rotation Min"),
+			editor = PropertyEditorType.ANGLE,
+			min = -3600.0,
+			max = 3600.0,
+			deffault = MathUtils.rad(180.0).to_string(),
+			tooltip = _("Minimum rotation around the cloud's Z axis in degrees per second."),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "rotation_max",
+			label = _("Max"),
+			editor = PropertyEditorType.ANGLE,
+			min = -3600.0,
+			max = 3600.0,
+			deffault = MathUtils.rad(180.0).to_string(),
+			tooltip = _("Maximum rotation around the cloud's Z axis in degrees per second."),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "speed_min",
+			label = _("Speed Min"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+			tooltip = _("Minimum radial speed in meters per second. Negative values move inward."),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "speed_max",
+			label = _("Max"),
+			editor = PropertyEditorType.EXPRESSION,
+			deffault = "0",
+			tooltip = _("Maximum radial speed in meters per second. Positive values move outward."),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "scale",
+			label = _("Scale Over Lifetime"),
+			object_type = scale_key_type,
+			editor = PropertyEditorType.CURVE,
+			tooltip = _(
+				"Scales radial speed over the particle's lifetime. Rotation stays constant."
+				),
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_ORBIT
+		, properties
+		, 0.0, null, ObjectTypeFlags.LEAF
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "angle_min",
+			label = _("Angle Min"),
+			editor = PropertyEditorType.ANGLE,
+			min = -360.0,
+			max = 360.0,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "angle_max",
+			label = _("Max"),
+			editor = PropertyEditorType.ANGLE,
+			min = -360.0,
+			max = 360.0,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "angular_speed_min",
+			label = _("Angular Speed Min"),
+			editor = PropertyEditorType.ANGLE,
+			min = -3600.0,
+			max = 3600.0,
+			deffault = "0",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "angular_speed_max",
+			label = _("Max"),
+			editor = PropertyEditorType.ANGLE,
+			min = -3600.0,
+			max = 3600.0,
+			deffault = "0",
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_SET_ROTATION, properties);
+
+	PropertyDefinition minimum = PropertyDefinition()
+	{
+		type = PropertyType.STRING,
+		name = "min",
+		label = _("Size Min"),
+		editor = PropertyEditorType.EXPRESSION,
+		min = 0.0,
+		deffault = "1",
+	};
+	PropertyDefinition maximum = PropertyDefinition()
+	{
+		type = PropertyType.STRING,
+		name = "max",
+		label = _("Size Max"),
+		editor = PropertyEditorType.EXPRESSION,
+		min = 0.0,
+		deffault = "1",
+	};
+	PropertyDefinition speed_min = PropertyDefinition()
+	{
+		type = PropertyType.STRING,
+		name = "speed_min",
+		label = _("Speed Min"),
+		editor = PropertyEditorType.EXPRESSION,
+		min = 0.0,
+		deffault = "0",
+	};
+	PropertyDefinition speed_max = PropertyDefinition()
+	{
+		type = PropertyType.STRING,
+		name = "speed_max",
+		label = _("Max"),
+		editor = PropertyEditorType.EXPRESSION,
+		min = 0.0,
+		deffault = "1",
+	};
+
+	PropertyDefinition size = PropertyDefinition()
+	{
+		type = PropertyType.OBJECTS_SET,
+		name = "scale",
+		label = _("Scale"),
+		object_type = scale_key_type,
+		editor = PropertyEditorType.CURVE,
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_SIZE_OVER_LIFETIME
+		, { minimum, maximum, size }
+		, 0.0, null, ObjectTypeFlags.LEAF
+		);
+	database.create_object_type(OBJECT_TYPE_PARTICLE_SIZE_BY_SPEED
+		, { speed_min, speed_max, size }
+		, 0.0, null, ObjectTypeFlags.LEAF
+		);
+
+	PropertyDefinition tint = PropertyDefinition()
+	{
+		type = PropertyType.OBJECTS_SET,
+		name = "keys",
+		label = _("Gradient"),
+		object_type = color_key_type,
+		editor = PropertyEditorType.GRADIENT,
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLE_TINT_OVER_LIFETIME
+		, { tint }
+		, 0.0, null, ObjectTypeFlags.LEAF
+		);
+	database.create_object_type(OBJECT_TYPE_PARTICLE_TINT_BY_SPEED
+		, { speed_min, speed_max, tint }
+		, 0.0, null, ObjectTypeFlags.LEAF
+		);
+
+	PropertyDefinition opacity = PropertyDefinition()
+	{
+		type = PropertyType.OBJECTS_SET,
+		name = "scale",
+		label = _("Scale"),
+		object_type = opacity_key_type,
+		editor = PropertyEditorType.CURVE,
+	};
+	minimum.label = _("Opacity Min");
+	maximum.label = _("Opacity Max");
+	minimum.max = 1.0;
+	maximum.max = 1.0;
+	database.create_object_type(OBJECT_TYPE_PARTICLE_OPACITY_OVER_LIFETIME
+		, { minimum, maximum, opacity }
+		, 0.0, null, ObjectTypeFlags.LEAF
+		);
+	database.create_object_type(OBJECT_TYPE_PARTICLE_OPACITY_BY_SPEED
+		, { speed_min, speed_max, opacity }
+		, 0.0, null, ObjectTypeFlags.LEAF
+		);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "name",
+			label = _("Name"),
+			deffault = "cloud",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.RESOURCE,
+			name = "material",
+			label = _("Material"),
+			resource_type = OBJECT_TYPE_MATERIAL,
+			deffault = "core/particles/default",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "capacity",
+			label = _("Capacity"),
+			min = 1.0,
+			max = 262144.0,
+			deffault = 100.0,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "lifetime_min",
+			label = _("Lifetime Min"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.001,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "lifetime_max",
+			label = _("Max"),
+			editor = PropertyEditorType.EXPRESSION,
+			min = 0.001,
+			deffault = "1",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.STRING,
+			name = "space",
+			label = _("Space"),
+			editor = PropertyEditorType.ENUM,
+			enum_values = { "local", "world" },
+			enum_labels = { _("Local"), _("World") },
+			deffault = "local",
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "emission_duration",
+			label = _("Emission Duration"),
+			min = 0.001,
+			deffault = 5.0,
+			hidden = true,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.VECTOR3,
+			name = "bounds_min",
+			label = _("Bounds Min"),
+			deffault = Vector3(-1.0, -1.0, -1.0),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.VECTOR3,
+			name = "bounds_max",
+			label = _("Max"),
+			deffault = Vector3(1.0, 1.0, 1.0),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.BOOL,
+			name = "sort",
+			label = _("Sort by Depth"),
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "channels",
+			label = _("Channels"),
+			object_type = channel_type,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "emitters",
+			label = _("Emitters"),
+			object_type = emission_rate_type,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "init",
+			label = _("Operations"),
+			object_type = init_channel_type,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "update",
+			label = _("Operations"),
+			object_type = acceleration_type,
+		},
+	};
+	StringId64 cloud_type = database.create_object_type(OBJECT_TYPE_PARTICLE_CLOUD, properties);
+
+	properties =
+	{
+		PropertyDefinition()
+		{
+			type = PropertyType.DOUBLE,
+			name = "lifetime",
+			label = _("Lifetime"),
+			min = 0.001,
+			deffault = 5.0,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.BOOL,
+			name = "loop",
+			label = _("Loop"),
+			deffault = true,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "variables",
+			label = _("Variables"),
+			object_type = variable_type,
+		},
+		PropertyDefinition()
+		{
+			type = PropertyType.OBJECTS_SET,
+			name = "clouds",
+			label = _("Clouds"),
+			object_type = cloud_type,
+		},
+	};
+	database.create_object_type(OBJECT_TYPE_PARTICLES
+		, properties
+		, 0.0, null, ObjectTypeFlags.RESOURCE
+		);
 }
 
 } /* namespace Crown */

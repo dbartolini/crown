@@ -34,6 +34,7 @@
 #include "device/save_game.h"
 #include "lua/lua_environment.h"
 #include "lua/lua_stack.inl"
+#include "resource/particles_resource.inl"
 #include "resource/resource_id.inl"
 #include "resource/resource_manager.h"
 #include "resource/resource_package.h"
@@ -41,6 +42,7 @@
 #include "world/debug_line.h"
 #include "world/gui.h"
 #include "world/material.h"
+#include "world/particles.h"
 #include "world/physics_world.h"
 #include "world/render_world.h"
 #include "world/scene_graph.h"
@@ -53,6 +55,21 @@
 
 namespace crown
 {
+static UnitId particle_node(s32 &node, SceneGraph &graph, TransformId transform)
+{
+	if (node-- == 0)
+		return graph.owner(transform);
+
+	TransformId child = graph.first_child(transform);
+	for (; is_valid(child); child = graph.next_sibling(child)) {
+		UnitId found = particle_node(node, graph, child);
+		if (found.is_valid())
+			return found;
+	}
+
+	return UNIT_INVALID;
+}
+
 static int material_set_texture(lua_State *L)
 {
 	LuaStack stack(L);
@@ -2186,7 +2203,11 @@ void load_api(LuaEnvironment &env)
 				);
 			CE_UNUSED(name_str);
 
-			stack.push_pointer(world->load_level(name, flags, pos, rot));
+			Level *level = world->load_level(name, flags, pos, rot);
+			if (level == NULL)
+				return luaL_error(L, "%s", world->_render_world->_particle_manager._error);
+
+			stack.push_pointer(level);
 			return 1;
 		});
 	env.add_module_function("World", "destroy_level", [](lua_State *L) {
@@ -2224,6 +2245,11 @@ void load_api(LuaEnvironment &env)
 			stack.push_pointer(stack.get_world(1)->_animation_state_machine);
 			return 1;
 		});
+	env.add_module_function("World", "particles", [](lua_State *L) {
+			LuaStack stack(L, +1);
+			stack.push_pointer(&stack.get_world(1)->_render_world->_particle_manager);
+			return 1;
+		});
 	env.add_module_function("World", "disable_unit_callbacks", [](lua_State *L) {
 			LuaStack stack(L);
 			stack.get_world(1)->disable_unit_callbacks();
@@ -2234,6 +2260,107 @@ void load_api(LuaEnvironment &env)
 			World *w = stack.get_world(1);
 			stack.push_fstring("World (%p)", w);
 			return 1;
+		});
+
+	env.add_module_function("Particles", "play", [](lua_State *L) {
+			LuaStack stack(L, +1);
+			ParticleManager *pm = stack.get_particle_manager(1);
+			const StringId64 name = stack.get_resource_name(2);
+			if (!device()->_resource_manager->can_get(RESOURCE_TYPE_PARTICLES, name))
+				return luaL_error(L, "Particles resource is not loaded");
+
+			const Matrix4x4 &pose = stack.num_args() >= 3
+				? stack.get_matrix4x4(3)
+				: MATRIX4X4_IDENTITY;
+			const u32 id = pm->play(name, pose);
+			if (id == 0)
+				return luaL_error(L, "%s", pm->_error);
+
+			stack.push_id(id);
+			return 1;
+		});
+	env.add_module_function("Particles", "stop", [](lua_State *L) {
+			LuaStack stack(L);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			pm.stop(stack.check_particle_instance(pm, 2));
+			return 0;
+		});
+	env.add_module_function("Particles", "destroy", [](lua_State *L) {
+			LuaStack stack(L);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			pm.destroy(stack.check_particle_instance(pm, 2));
+			return 0;
+		});
+	env.add_module_function("Particles", "set_pose", [](lua_State *L) {
+			LuaStack stack(L);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			pm.set_pose(stack.check_particle_instance(pm, 2), stack.get_matrix4x4(3));
+			return 0;
+		});
+	env.add_module_function("Particles", "link", [](lua_State *L) {
+			LuaStack stack(L);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			const u32 id = stack.check_particle_instance(pm, 2);
+			const UnitId unit = stack.get_unit(3);
+			s32 node = stack.num_args() >= 4 ? stack.get_int(4) : 0;
+			SceneGraph &graph = *pm._render_world->_scene_graph;
+			const TransformId root = graph.instance(unit);
+			UnitId target = node >= 0
+				&& is_valid(root) ? particle_node(node, graph, root) : UNIT_INVALID;
+			if (!target.is_valid())
+				return luaL_error(L, "Invalid particle link unit or node");
+
+			pm.link(id, unit, target);
+			return 0;
+		});
+	env.add_module_function("Particles", "is_playing", [](lua_State *L) {
+			LuaStack stack(L, +1);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			stack.push_bool(pm.is_playing(stack.check_particle_instance(pm, 2)));
+			return 1;
+		});
+	env.add_module_function("Particles", "get_time", [](lua_State *L) {
+			LuaStack stack(L, +2);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			const u32 slot = (u16)stack.check_particle_instance(pm, 2);
+			stack.push_float((f32)pm._data.time[slot]);
+			stack.push_float(pm._data.lifetime[slot]);
+			return 2;
+		});
+	env.add_module_function("Particles", "variable_id", [](lua_State *L) {
+			LuaStack stack(L, +1);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			const u32 slot = (u16)stack.check_particle_instance(pm, 2);
+			const u32 variable = particles_resource::find_variable(pm._data.resource[slot]
+				, stack.get_string_id_32(3)
+				);
+			if (variable == UINT32_MAX)
+				return luaL_error(L, "Unknown particle variable");
+
+			stack.push_id(variable);
+			return 1;
+		});
+	env.add_module_function("Particles", "get_variable", [](lua_State *L) {
+			LuaStack stack(L, +1);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			const u32 slot = (u16)stack.check_particle_instance(pm, 2);
+			const u32 variable = stack.check_id(3);
+			if (variable >= pm._data.num_variables[slot])
+				return luaL_error(L, "Unknown particle variable ID");
+
+			stack.push_float(pm._data.variables[slot][variable]);
+			return 1;
+		});
+	env.add_module_function("Particles", "set_variable", [](lua_State *L) {
+			LuaStack stack(L);
+			ParticleManager &pm = *stack.get_particle_manager(1);
+			const u32 slot = (u16)stack.check_particle_instance(pm, 2);
+			const u32 variable = stack.check_id(3);
+			if (variable >= pm._data.num_variables[slot])
+				return luaL_error(L, "Unknown particle variable ID");
+
+			pm._data.set_variable(slot, variable, (f32)luaL_checknumber(L, 4));
+			return 0;
 		});
 
 	env.add_module_function("ScriptWorld", "broadcast", [](lua_State *L) {

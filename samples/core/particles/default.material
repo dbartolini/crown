@@ -1,0 +1,5 @@
+_guid = "f286e92f-99ac-4444-981a-a4d4c1f9243e"
+_type = "material"
+shader = "particle"
+textures = []
+uniforms = []

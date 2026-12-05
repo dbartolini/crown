@@ -22,6 +22,8 @@ struct Material;
 struct MaterialManager;
 struct MeshAnimationBounds;
 struct PhysicsWorld;
+struct ParticleManager;
+struct ParticleStorage;
 struct RenderWorld;
 struct SceneGraph;
 struct ScriptWorld;
@@ -41,6 +43,7 @@ typedef u32 SoundInstanceId;
 #define WORLD_MARKER                   UINT32_C(0xfb6ce2d3)
 #define SCRIPT_WORLD_MARKER            UINT32_C(0x78486cdc)
 #define SOUND_WORLD_MARKER             UINT32_C(0x44052b07)
+#define PARTICLE_MANAGER_MARKER        UINT32_C(0x4ab47e4d)
 #define PHYSICS_WORLD_MARKER           UINT32_C(0x1cf49bae)
 #define ANIMATION_STATE_MACHINE_MARKER UINT32_C(0x59a1c462)
 #define GLOBAL_LIGHTING_DEFAULT_SHADOW_DISTANCE 100.0f

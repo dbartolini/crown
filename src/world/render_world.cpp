@@ -6,7 +6,7 @@
 #include "core/containers/array.inl"
 #include "core/containers/hash_map.inl"
 #include "core/list.inl"
-#include "core/math/aabb.h"
+#include "core/math/aabb.inl"
 #include "core/math/color4.inl"
 #include "core/math/constants.h"
 #include "core/math/frustum.inl"
@@ -31,6 +31,7 @@
 #include "world/debug_line.h"
 #include "world/material.h"
 #include "world/material_manager.h"
+#include "world/particles.h"
 #include "world/render_world.h"
 #include "world/scene_graph.h"
 #include "world/shader_manager.h"
@@ -335,6 +336,18 @@ namespace culling_set
 				}
 				break;
 
+			case CullableType::PARTICLES: {
+				const ParticleInstanceData &data = rw._particle_manager._data;
+				const u32 slot = (u16)object_id;
+				if ((data.flags[slot] & RenderableFlags::DIRTY) != 0) {
+					const ParticlesResource &res = *data.resource[slot];
+					sphere::transform(set.sphere_w[i], res.sphere, data.pose[slot]);
+					obb::transform(set.obb_w[i], res.obb, data.pose[slot]);
+					data.flags[slot] &= ~RenderableFlags::DIRTY;
+				}
+				break;
+			}
+
 			case CullableType::LIGHT:
 				CE_ASSERT(object_id < lid.size, "Index out of bounds");
 				if ((lid.flag[object_id] & RenderableFlags::DIRTY) != 0)
@@ -574,6 +587,7 @@ RenderWorld::RenderWorld(Allocator &a
 	, UnitManager &um
 	, Pipeline &pl
 	, SceneGraph &sg
+	, ParticleStorage &particles
 	)
 	: _marker(RENDER_WORLD_MARKER)
 	, _resource_manager(&rm)
@@ -586,6 +600,7 @@ RenderWorld::RenderWorld(Allocator &a
 	, _debug_drawing(false)
 	, _mesh_manager(a, this)
 	, _sprite_manager(a, this)
+	, _particle_manager(particles, *this)
 	, _lod_group_manager(a, this)
 	, _light_manager(a, this)
 	, _cullable_objects(a)
@@ -1752,6 +1767,40 @@ void RenderWorld::sync_cullable_sets()
 		}
 	}
 
+	ParticleInstanceData &pid = _particle_manager._data;
+	for (u32 i = pid.dirty.next(); i; i = pid.dirty.next(i + 1)) {
+		// A slot may be reused before the next culling sync.
+		if (pid.removed_id[i] != 0) {
+			culling_set::remove(_cullable_objects, CullableType::PARTICLES, pid.removed_id[i]);
+			pid.removed_id[i] = 0;
+		}
+
+		if ((pid.flags[i] & RenderableFlags::DIRTY) == 0)
+			continue;
+
+		const u32 flags = pid.flags[i] & ~RenderableFlags::DIRTY;
+		const u32 changed = flags ^ pid.prev_flags[i];
+		pid.prev_flags[i] = flags;
+		if (changed & RenderableFlags::VISIBLE) {
+			const u32 id = ((u32)pid.generation[i] << 16) | i;
+			if ((flags &RenderableFlags::VISIBLE) != 0) {
+				const ParticlesResource &res = *pid.resource[i];
+				culling_set::add(_cullable_objects
+					, { pid.pose[i], res.sphere, res.obb, id, CullableType::PARTICLES }
+					);
+			} else {
+				culling_set::remove(_cullable_objects, CullableType::PARTICLES, id);
+			}
+		} else if ((flags &RenderableFlags::VISIBLE) != 0) {
+			// Keep DIRTY until sync_dirty() refreshes the existing entry.
+			cullable_objects_dirty = true;
+			continue;
+		}
+
+		pid.flags[i] = flags;
+	}
+	pid.dirty.end = 0;
+
 	if (_light_manager._dirty) {
 		culling_set::clear(_cullable_lights);
 
@@ -1802,18 +1851,17 @@ void RenderWorld::sync_cullable_sets()
 
 struct ViewLighting
 {
+	Vector4 lights_num;
 	Color4 ambient_color;
 	Vector3 sun_color;
 	Matrix4x4 cascaded_lights[MAX_NUM_CASCADES];
 	Vector4 cascade_shadow_texel_size;
 };
 
-static void bind_lighting(Pipeline &pipeline
-	, const FogDesc &fog_desc
-	, GlobalLightingDesc &global_lighting_desc
-	, const ViewLighting &lighting
-	)
+void RenderWorld::bind_lighting(const ViewLighting &lighting)
 {
+	Pipeline &pipeline = *_pipeline;
+	bgfx::setUniform(pipeline._lights_num, &lighting.lights_num);
 	bgfx::setUniform(pipeline._ambient_color, &lighting.ambient_color);
 	bgfx::setTexture(LIGHTS_DATA_SLOT, pipeline._lights_data, pipeline._lights_data_texture);
 	bgfx::setTexture(CASCADED_SHADOW_MAP_SLOT, pipeline._u_cascaded_shadow_map, pipeline._sun_shadow_map_texture);
@@ -1823,21 +1871,26 @@ static void bind_lighting(Pipeline &pipeline
 		, pipeline._render_settings.shadow_map_params
 		, countof(pipeline._render_settings.shadow_map_params)
 		);
-	const Vector4 fog_params[] =
-	{
-		{ fog_desc.color.x, fog_desc.color.y, fog_desc.color.z, fog_desc.density },
-		{ fog_desc.range_min, fog_desc.range_max, fog_desc.sun_blend, fog_desc.enabled },
-		{ lighting.sun_color.x, lighting.sun_color.y, lighting.sun_color.z, 0.0f }
-	};
-	bgfx::setUniform(pipeline._fog_data, fog_params, countof(fog_params));
 	pipeline.set_local_lights_params_uniform();
-	pipeline.set_global_lighting_params(&global_lighting_desc);
+	pipeline.set_global_lighting_params(&_global_lighting_desc);
 	bgfx::setTexture(LOCAL_LIGHTS_SHADOW_MAP_SLOT, pipeline._u_local_lights_shadow_map, pipeline._local_lights_shadow_map_texture);
 	bgfx::setTexture(LOCAL_LIGHTS_COOKIE_ATLAS_SLOT
 		, pipeline._u_lights_cookie_atlas
 		, pipeline._lights_cookie_atlas_texture
 		, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP
 		);
+}
+
+void RenderWorld::bind_fog(const ViewLighting &lighting)
+{
+	const FogDesc &fog_desc = _fog_desc;
+	const Vector4 fog_params[] =
+	{
+		{ fog_desc.color.x, fog_desc.color.y, fog_desc.color.z, fog_desc.density },
+		{ fog_desc.range_min, fog_desc.range_max, fog_desc.sun_blend, fog_desc.enabled },
+		{ lighting.sun_color.x, lighting.sun_color.y, lighting.sun_color.z, 0.0f }
+	};
+	bgfx::setUniform(_pipeline->_fog_data, fog_params, countof(fog_params));
 }
 
 static void draw_mesh(RenderWorld &rw
@@ -1850,7 +1903,8 @@ static void draw_mesh(RenderWorld &rw
 {
 	RenderWorld::MeshManager &mesh = rw._mesh_manager;
 	for (u32 i = binding_i; i != UINT32_MAX; i = mesh._data.bindings[i].next_draw) {
-		bind_lighting(*rw._pipeline, rw._fog_desc, rw._global_lighting_desc, lighting);
+		rw.bind_lighting(lighting);
+		rw.bind_fog(lighting);
 		const RenderWorld::MeshManager::MaterialBinding &binding = mesh._data.bindings[i];
 		mesh.set_instance_data(object_id, *rw._scene_graph, binding.index_offset, binding.num_indices);
 		rw._pipeline->set_time_uniform(rw._time_origin);
@@ -2495,12 +2549,12 @@ void RenderWorld::render(f32 dt
 	RECORD_FLOAT("world.visible_lights", f32(num_lights));
 
 	// Send lights data to GPU.
-	Vector4 h;
-	h.x = (f32)array::size(lm._directional_lights);
-	h.y = (f32)array::size(lm._local_lights_omni);
-	h.z = (f32)array::size(lm._local_lights_spot);
-	h.w = 0.0f;
-	bgfx::setUniform(_pipeline->_lights_num, &h);
+	lighting.lights_num = { (f32)array::size(lm._directional_lights)
+							, (f32)array::size(lm._local_lights_omni)
+							, (f32)array::size(lm._local_lights_spot)
+							, 0.0f
+	};
+	bgfx::setUniform(_pipeline->_lights_num, &lighting.lights_num);
 	bgfx::touch(View::LIGHTS);
 
 	_pipeline->_bloom = _bloom_desc;
@@ -2668,6 +2722,10 @@ void RenderWorld::render(f32 dt
 			++sprite_slot;
 			break;
 
+		case CullableType::PARTICLES:
+			_particle_manager.render(object_id, view, lighting);
+			break;
+
 		case CullableType::LIGHT:
 			break;
 		}
@@ -2713,6 +2771,15 @@ void RenderWorld::debug_draw(DebugLine &dl)
 		Sphere out;
 		sphere::transform(out, lgd.sphere[i], lgd.world[i]);
 		dl.add_sphere(out.c, out.r, COLOR4_ORANGE);
+	}
+
+	const CullingSet &set = _cullable_objects;
+	for (u32 i = 0; i < array::size(set.type); ++i) {
+		if (set.type[i] != CullableType::PARTICLES)
+			continue;
+
+		dl.add_obb(set.obb_w[i].tm, set.obb_w[i].half_extents, COLOR4_RED);
+		dl.add_sphere(set.sphere_w[i].c, set.sphere_w[i].r, COLOR4_YELLOW);
 	}
 
 	_light_manager.debug_draw(0, _light_manager._data.size, dl, true);
@@ -2776,6 +2843,8 @@ void RenderWorld::unit_destroyed_callback(UnitId unit)
 void RenderWorld::reload_materials(const MaterialResource *old_resource, const MaterialResource *new_resource)
 {
 #if CROWN_CAN_RELOAD
+	_particle_manager.reload_materials(old_resource, new_resource);
+
 	for (u32 mesh_i = 0; mesh_i < _mesh_manager._data.size; ++mesh_i) {
 		bool changed = false;
 		for (u32 i = mesh_i; i != UINT32_MAX; i = _mesh_manager._data.bindings[i].next) {

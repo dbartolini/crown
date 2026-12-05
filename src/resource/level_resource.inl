@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+#pragma once
+
 #include "resource/level_resource.h"
 
 namespace crown
@@ -29,6 +31,19 @@ namespace level_resource
 		CE_ASSERT(i < num_sounds(lr), "Index out of bounds");
 		const LevelSound *begin = (LevelSound *)((char *)lr + lr->sounds_offset);
 		return &begin[i];
+	}
+
+	const LevelParticle *get_particle(const LevelResource *lr, u32 i)
+	{
+		CE_ASSERT(i < lr->num_particles, "Index out of bounds");
+		return &((const LevelParticle *)((const char *)lr + lr->particles_offset))[i];
+	}
+
+	const LevelParticleVariable *particle_variables(const LevelResource *lr
+		, const LevelParticle *particle
+		)
+	{
+		return (const LevelParticleVariable *)((const char *)lr + particle->variables_offset);
 	}
 
 } // namespace level_resource

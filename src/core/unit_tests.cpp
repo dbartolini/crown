@@ -56,10 +56,13 @@
 #include "core/time.h"
 #include "resource/expression_language.h"
 #include "resource/lua_resource.h"
+#include "resource/particles_resource.inl"
+#include "world/particles.h"
 #include "world/types.h"
 #include <float.h>
-#include <stdlib.h> // EXIT_SUCCESS, EXIT_FAILURE
+#include <stddef.h> // offsetof
 #include <stdio.h>  // printf
+#include <stdlib.h> // EXIT_SUCCESS, EXIT_FAILURE
 #include <string.h> // memcpy
 
 #undef CE_ASSERT
@@ -3088,6 +3091,47 @@ static void test_lua_resource()
 #endif // if CROWN_CAN_COMPILE
 }
 
+static void test_particle_curve()
+{
+	namespace pr = particles_resource;
+	struct Scale
+	{
+		ParticleCurve curve;
+		f32 values[2];
+		f32 tangents[2];
+	};
+	Scale s = { { 2 }, { 0.0f, 1.0f }, { 2.0f, 1.0f } };
+	ENSURE(pr::sample_curve(s.curve, ParticleInterpolation::LINEAR, 0, 0.25f) == 0.25f);
+	ENSURE(pr::sample_curve(s.curve, ParticleInterpolation::HERMITE, 0, 0.5f) == 0.625f);
+	s.tangents[1] = -1.0f;
+	ENSURE(pr::sample_curve(s.curve, ParticleInterpolation::HERMITE, 0, 0.0f) == 0.0f);
+	ENSURE(pr::sample_curve(s.curve, ParticleInterpolation::HERMITE, 0, 0.5f) == 0.875f);
+	ENSURE(pr::sample_curve(s.curve, ParticleInterpolation::HERMITE, 0, 1.0f) == 1.0f);
+	s.tangents[0] = 1.0f;
+	ENSURE(pr::sample_curve(s.curve, ParticleInterpolation::HERMITE, 0, 0.5f) == 0.75f);
+	ENSURE(pr::sample_curve(s.curve, ParticleInterpolation::STEP, 0, 0.75f) == 0.0f);
+	ENSURE(pr::sample_curve(s.curve, ParticleInterpolation::STEP, 0, 1.0f) == 1.0f);
+
+	struct Timeline
+	{
+		ParticleCurve curve;
+		f32 times[65];
+	};
+	Timeline timeline = {};
+	timeline.curve.num_keys = countof(timeline.times);
+	for (u32 i = 0; i < countof(timeline.times); ++i)
+		timeline.times[i] = (f32)i / 64.0f;
+
+	f32 t;
+	ENSURE(pr::curve_segment(t, timeline.curve, 0.0f) == 0 && t == 0.0f);
+	for (u32 i = 1; i < countof(timeline.times); ++i) {
+		ENSURE(pr::curve_segment(t, timeline.curve, timeline.times[i]) == i - 1
+			&& t == 1.0f);
+		const f32 midpoint = timeline.times[i] - 1.0f / 128.0f;
+		ENSURE(pr::curve_segment(t, timeline.curve, midpoint) == i - 1 && t == 0.5f);
+	}
+}
+
 static void test_time()
 {
 	if (CROWN_PLATFORM_EMSCRIPTEN)
@@ -3100,60 +3144,655 @@ static void test_time()
 	}
 }
 
+static void test_particle_storage()
+{
+	memory_globals::init();
+	{
+		ParticleStorage storage(default_allocator());
+		for (u32 i = 0; i < countof(storage._quad_layouts); ++i)
+			ENSURE(storage._quad_layouts[i].getStride() == 5 * sizeof(f32) + i * sizeof(Vector4));
+
+		PoolAllocator &pool = storage.metadata_pool(257);
+		ENSURE(&storage.metadata_pool(320) == &pool);
+		ENSURE(&storage.metadata_pool(321) != &pool);
+
+		void *a = pool.allocate(257, 8);
+		void *b = pool.allocate(320, 8);
+		ENSURE(a != b);
+		ENSURE((uintptr_t)a % particles_resource::BLOCK_ALIGNMENT == 0);
+		ENSURE((uintptr_t)b % particles_resource::BLOCK_ALIGNMENT == 0);
+		pool.deallocate(a);
+		void *reused = storage.metadata_pool(300).allocate(300, 8);
+		ENSURE(reused == a);
+		pool.deallocate(reused);
+		pool.deallocate(b);
+	}
+	memory_globals::shutdown();
+}
+
+static void test_particle_rate()
+{
+	struct Rate
+	{
+		ParticleTimeline timeline;
+		ParticleCurve curve;
+		f32 values[2];
+		f32 tangents[2];
+	};
+	Rate rate = { { 0, ParticleInterpolation::HERMITE, {} }, { 2 }, { 0, 1 }, { 0, 0 } };
+	ParticleSimulation simulation = {};
+	ParticleEmitter emitter = {};
+	emitter.capacity = 256;
+	emitter.rate_min = emitter.rate_max = 32.0f;
+	emitter.timeline = &rate.timeline;
+	ParticleCloudInstance cloud = {};
+	cloud.emitter = &emitter;
+	cloud.simulation = &simulation;
+	// Integral of 3t^2 - 2t^3 over the first half is 3/32.
+	particle_simulation::emit(cloud, MATRIX4X4_IDENTITY, 1.0, 0.0, 0.5, 0.0, 0.5);
+	ENSURE(cloud.count == 3);
+	particle_simulation::emit(cloud, MATRIX4X4_IDENTITY, 1.0, 0.5, 0.5, 0.0, 1.0);
+	ENSURE(cloud.count == 16);
+	// A longer child emission duration stretches the same normalized envelope.
+	cloud.count = 0;
+	rate.timeline.interpolation = ParticleInterpolation::LINEAR;
+	particle_simulation::emit(cloud, MATRIX4X4_IDENTITY, 2.0, 0.0, 1.0, 0.0, 1.0);
+	ENSURE(cloud.count == 8);
+	particle_simulation::emit(cloud, MATRIX4X4_IDENTITY, 2.0, 1.0, 1.0, 0.0, 2.0);
+	ENSURE(cloud.count == 32);
+	// Flat scale, fractional births and a live range change keep the activation's sample.
+	emitter.timeline = NULL;
+	emitter.rate_min = 2.0f;
+	emitter.rate_max = 4.0f;
+	cloud.rate_random = 2048;
+	particle_simulation::emit(cloud, MATRIX4X4_IDENTITY, 2.0, 0.0, 1.0, 0.0, 1.0);
+	ENSURE(cloud.count == 34 && cloud.emission == 0.5f);
+	emitter.rate_max = 8.0f;
+	particle_simulation::emit(cloud, MATRIX4X4_IDENTITY, 2.0, 1.0, 1.0, 0.0, 2.0);
+	ENSURE(cloud.count == 38 && cloud.emission == 0.0f);
+	emitter.rate_min = emitter.rate_max = -8.0f;
+	particle_simulation::emit(cloud, MATRIX4X4_IDENTITY, 2.0, 0.0, 1.0, 0.0, 1.0);
+	ENSURE(cloud.count == 38 && cloud.emission == 0.0f);
+}
+
+static void test_particle_initializers()
+{
+	struct Effect
+	{
+		ParticleSpawn spawn;
+		ParticleInitializer init[3];
+	} effect = {};
+	effect.spawn.num_init = countof(effect.init);
+	effect.init[2] = { 6, ParticleOperationType::SET_COLOR, ParticleChannelType::VECTOR4, 8, 4 };
+	ParticleEmitter emitter = {};
+	emitter.spawn = &effect.spawn;
+	ParticleSimulation sim = {};
+	sim.position_index = 0;
+	sim.velocity_index = 3;
+	sim.scalar_count = 10;
+	struct Cloud
+	{
+		ParticleCloudInstance header;
+		u8 *blocks[1];
+	} storage = {};
+	ParticleCloudInstance &cloud = storage.header;
+	cloud.simulation = &sim;
+	cloud.emitter = &emitter;
+	cloud.particles_per_group = 16;
+	cloud.blocks_per_group = cloud.num_blocks = 1;
+	cloud.blocks_offset = offsetof(Cloud, blocks);
+	alignas(64) f32 batch[10][16];
+	alignas(64) f32 single[10][16];
+	const f32 color[] = { 1, 1, 1, 0, 1, 1, 1, 1 };
+	const f32 tangent[] = { 0, 0, 0, -2, 0, 0, 1, -2 };
+	const f32 radial[] = { 0, 0, 0, -2, -2 };
+	const f32 segment[] = { 3, -2, 0, -1, 2, 0 };
+	struct Shape
+	{
+		u8 type;
+		f32 inner;
+		f32 outer;
+	};
+	const Shape shapes[] =
+	{
+		{ ParticleOperationType::POSITION_SEGMENT, 0, 0 },
+		{ ParticleOperationType::POSITION_DISK,    1, 2 },
+		{ ParticleOperationType::POSITION_DISK,    2, 2 },
+		{ ParticleOperationType::POSITION_DISK,    0, 0 },
+		{ ParticleOperationType::POSITION_SPHERE,  1, 2 },
+		{ ParticleOperationType::POSITION_SPHERE,  2, 2 },
+	};
+	for (const Shape &shape : shapes) {
+		const bool line = shape.type == ParticleOperationType::POSITION_SEGMENT;
+		const bool ball = shape.type == ParticleOperationType::POSITION_SPHERE;
+		const f32 disk[] = { 0, 0, 0, shape.inner, 0, 0, 1, shape.outer };
+		const f32 sphere[] = { 0, 0, 0, shape.inner, shape.outer };
+		const u8 pos = line ? countof(segment) : ball ? countof(sphere) : countof(disk);
+		const u8 vel = ball ? countof(radial) : countof(tangent);
+		const u8 type = ball
+			? ParticleOperationType::VELOCITY_RADIAL
+			: ParticleOperationType::VELOCITY_TANGENTIAL;
+		effect.init[0] = { 0, shape.type, ParticleChannelType::VECTOR3, pos, (u8)(line ? 3 : 4) };
+		effect.init[1] = { 3, type, ParticleChannelType::VECTOR3, vel, (u8)(ball ? 3 : 4) };
+		f32 values[24];
+		memcpy(values, line ? segment : ball ? sphere : disk, pos * sizeof(f32));
+		memcpy(values + pos, ball ? radial : tangent, vel * sizeof(f32));
+		memcpy(values + pos + vel, color, sizeof(color));
+		emitter.init_values = values;
+		effect.spawn.draws_per_birth = particles_resource::draws_per_birth(effect.init
+			, countof(effect.init)
+			, values
+			);
+		cloud.count = 0;
+		cloud.random = 1;
+		storage.blocks[0] = (u8 *)batch;
+		particle_simulation::spawn(cloud, MATRIX4X4_IDENTITY, 16);
+		const u32 seed = cloud.random;
+		cloud.count = 0;
+		cloud.random = 1;
+		storage.blocks[0] = (u8 *)single;
+		for (u32 i = 0; i < 16; ++i) {
+			particle_simulation::spawn(cloud, MATRIX4X4_IDENTITY, 1);
+			const Vector3 point = { batch[0][i], batch[1][i], batch[2][i] };
+			const Vector3 velocity = { batch[3][i], batch[4][i], batch[5][i] };
+			const f32 radius = length(point);
+			if (line)
+				ENSURE(fequal(point.x + point.y, 1.0f) && point.x >= -1.0f && point.x <= 3.0f);
+			else if (shape.inner == shape.outer)
+				ENSURE(fequal(radius, shape.outer, 0.00001f));
+			else
+				ENSURE(radius >= shape.inner && radius <= shape.outer);
+			if (radius == 0.0f) {
+				ENSURE(length(velocity) == 0.0f);
+			} else {
+				ENSURE(fequal(length(velocity), 2.0f, 0.00001f));
+				if (ball)
+					ENSURE(fequal(dot(point, velocity), -2.0f * radius, 0.00001f));
+				else
+					ENSURE(point.z == 0.0f
+						&& fequal(cross(point, velocity).z, -2.0f * radius, 0.00001f));
+			}
+			ENSURE(batch[6][i] == 1.0f && batch[7][i] == 1.0f && batch[8][i] == 1.0f);
+			ENSURE(batch[9][i] >= 0.0f && batch[9][i] <= 1.0f);
+		}
+		ENSURE(cloud.random == seed && memcmp(batch, single, sizeof(batch)) == 0);
+	}
+}
+
+static void test_particle_orbit()
+{
+	struct Effect
+	{
+		ParticleOrbit orbit;
+		ParticleCurve curve;
+		f32 scale[2];
+	} effect = {};
+	ParticleOrbit &orbit = effect.orbit;
+	orbit.rotation_index = orbit.speed_index = orbit.frame_index = UINT32_MAX;
+	orbit.rotation = PI_HALF;
+	orbit.scale = 1.0f;
+	orbit.interpolation = ParticleInterpolation::NONE;
+	ParticleSimulation sim = {};
+	sim.orbit = &orbit;
+	sim.position_index = 0;
+	sim.velocity_index = UINT32_MAX;
+	sim.age_index = 3;
+	sim.constant_lifetime = 2.0f;
+	sim.scalar_count = 4;
+	struct Cloud
+	{
+		ParticleCloudInstance header;
+		u8 *blocks[1];
+		u16 masks[1];
+	} storage = {};
+	ParticleCloudInstance &cloud = storage.header;
+	cloud.simulation = &sim;
+	cloud.flags = ParticleCloudFlags::ORBIT | ParticleCloudFlags::FIXED_ROTATION
+		| ParticleCloudFlags::FIXED_VISUALS | ParticleCloudFlags::EXPIRES;
+	cloud.particles_per_group = 16;
+	cloud.blocks_per_group = cloud.num_blocks = 1;
+	cloud.blocks_offset = offsetof(Cloud, blocks);
+	alignas(64) f32 values[13][16] = {};
+	storage.blocks[0] = (u8 *)values;
+	ParticleTask task;
+
+	// A circle needs only a position. Height above the orbital plane is preserved.
+	values[0][0] = 2.0f;
+	values[2][0] = 3.0f;
+	particle_simulation::simulate(task, { &cloud, 0, 1, 1.0f, 1.0 });
+	ENSURE(fequal(values[0][0], 0.0f) && fequal(values[1][0], 2.0f) && values[2][0] == 3.0f);
+
+	// Over half a lifetime, a linear fade travels 75% of the unscaled distance.
+	// Compare one step with four, including a start on the axis and inward clamping.
+	orbit.interpolation = ParticleInterpolation::LINEAR;
+	effect.curve.num_keys = 2;
+	effect.scale[0] = 1.0f;
+	orbit.rotation_index = 4;
+	orbit.speed_index = 5;
+	sim.scalar_count = 6;
+	for (u32 i = 1; i < 4; ++i) {
+		values[4][i] = -PI_HALF;
+		values[5][i] = i == 3 ? -4.0f : 4.0f;
+	}
+	values[0][3] = 1.0f;
+	particle_simulation::simulate(task, { &cloud, 1, 2, 1.0f, 1.0 });
+	for (u32 i = 0; i < 4; ++i)
+		particle_simulation::simulate(task, { &cloud, 2, 4, 0.25f, 0.25 });
+	for (u32 i = 1; i < 3; ++i)
+		ENSURE(fequal(values[0][i], 0.0f, 0.00001f) && fequal(values[1][i], -3.0f, 0.00001f));
+	ENSURE(values[0][3] == 0.0f && values[1][3] == 0.0f);
+
+	// World-space particles retain their birth frame. Rotate the velocity too.
+	ParticleSpawn spawn = {};
+	ParticleEmitter emitter = {};
+	emitter.spawn = &spawn;
+	cloud.emitter = &emitter;
+	cloud.flags |= ParticleCloudFlags::WORLD_SPACE;
+	orbit.rotation_index = orbit.speed_index = UINT32_MAX;
+	orbit.interpolation = ParticleInterpolation::NONE;
+	orbit.frame_index = 7;
+	orbit.has_velocity = 1;
+	sim.velocity_index = 4;
+	sim.scalar_count = 13;
+	values[0][0] = values[4][0] = values[6][0] = 1.0f;
+	values[1][0] = values[2][0] = values[3][0] = 0.0f;
+	Matrix4x4 pose = MATRIX4X4_IDENTITY;
+	set_y(pose, VECTOR3_ZAXIS);
+	set_z(pose, -VECTOR3_YAXIS);
+	set_translation(pose, { 10.0f, 20.0f, 30.0f });
+	particle_simulation::spawn(cloud, pose, 1);
+	particle_simulation::simulate(task, { &cloud, 0, 1, 1.0f, 1.0 });
+	ENSURE(values[0][0] == 10.0f && values[1][0] == 19.0f && values[2][0] == 32.0f);
+	ENSURE(fequal(values[4][0], 0.0f) && fequal(values[5][0], -1.0f) && fequal(values[6][0], 1.0f));
+}
+
+static void test_particle_simulation()
+{
+	struct Effect
+	{
+		ParticleSpawn spawn;
+		u32 zero[4];
+		ParticleInitializer init[3];
+		f32 init_values[5];
+		f32 motion[3];
+	};
+	Effect effect = {};
+	ParticleSimulation def = {};
+	def.scalar_count = 9;
+	def.age_index = 0;
+	def.lifetime_index = 1;
+	def.position_index = 2;
+	def.velocity_index = 5;
+	def.rotation_index = def.angular_velocity_index = UINT32_MAX;
+	def.motion = effect.motion;
+	def.num_forces = 1;
+	def.copy_mask = (1u << def.age_index)
+		| (1u << def.position_index)
+		| (1u << def.velocity_index)
+		| (1u << 8);
+	ParticleEmitter emitter = {};
+	emitter.death_inputs = ParticleEventInput::POSITION;
+	emitter.spawn = &effect.spawn;
+	emitter.init_values = effect.init_values;
+	effect.spawn.num_init = countof(effect.init);
+	effect.spawn.num_zero_scalars = countof(effect.zero);
+	effect.zero[0] = 0;
+	effect.zero[1] = 2;
+	effect.zero[2] = 3;
+	effect.zero[3] = 4;
+	effect.init[0].type = ParticleOperationType::SET_LIFETIME;
+	effect.init[0].index = def.lifetime_index;
+	effect.init[0].channel_type = ParticleChannelType::FLOAT;
+	effect.init[0].num_values = 1;
+	effect.init_values[0] = 1.0f;
+	effect.init[1].type = ParticleOperationType::VELOCITY_LINEAR;
+	effect.init[1].index = def.velocity_index;
+	effect.init[1].channel_type = ParticleChannelType::VECTOR3;
+	effect.init[1].num_values = 3;
+	effect.init_values[1] = 1.0f;
+	// Adding a random fraction in single precision can round up to the next integer.
+	const s32 marker = 16777215;
+	effect.init[2] = { 8, ParticleOperationType::INIT_CHANNEL, ParticleChannelType::INT32, 1, 0 };
+	effect.init_values[4] = (f32)marker;
+	effect.spawn.draws_per_birth = particles_resource::draws_per_birth(effect.init
+		, countof(effect.init)
+		, effect.init_values
+		);
+	effect.motion[0] = 2.0f;
+
+	struct Cloud
+	{
+		ParticleCloudInstance header;
+		ListNode followers;
+		u8 *blocks[2];
+		u16 masks[4];
+	};
+	Cloud storage = {};
+	storage.followers = { &storage.followers, &storage.followers };
+	ParticleCloudInstance &cloud = storage.header;
+	cloud.random = 1;
+	cloud.simulation = &def;
+	cloud.emitter = &emitter;
+	cloud.particles_per_group = 16;
+	cloud.blocks_per_group = 1;
+	cloud.num_blocks = 2;
+	cloud.flags = ParticleCloudFlags::SOURCE
+		| ParticleCloudFlags::DEATH_EVENTS
+		| ParticleCloudFlags::EXPIRES
+		| ParticleCloudFlags::FIXED_ROTATION
+		| ParticleCloudFlags::FIXED_VISUALS;
+	cloud.blocks_offset = offsetof(Cloud, blocks);
+	f32 data[2][10][16];
+	memset(data, 0xff, sizeof(data));
+	storage.blocks[0] = (u8 *)data[0];
+	storage.blocks[1] = (u8 *)data[1];
+	particle_simulation::spawn(cloud, MATRIX4X4_IDENTITY, 18);
+	cloud.old_count = cloud.count;
+	particle_simulation::spawn(cloud, MATRIX4X4_IDENTITY, 2);
+	for (u32 i = 0; i < cloud.count; ++i) {
+		ENSURE(data[i / 16][0][i % 16] == 0.0f);
+		ENSURE(memcmp(&data[i / 16][8][i % 16], &marker, sizeof(marker)) == 0);
+		data[i / 16][8][i % 16] = (f32)i;
+	}
+
+	// Deaths straddle the group boundary. Only one occurs during emission.
+	data[0][0][0] = data[0][0][15] = 0.75f;
+	data[1][0][0] = 0.875f;
+	ParticleTask task;
+	particle_simulation::simulate(task, { &cloud, 0, cloud.old_count, 0.5f, 0.125 });
+	ENSURE(task.expired == 3);
+	ENSURE(storage.masks[0] == 0x8001 && storage.masks[1] == 1);
+	ENSURE(((u8 *)data[0][9])[0] == 0 && ((u8 *)data[1][9])[0] == 1);
+	ENSURE(data[0][2][0] == 0.0f && data[1][2][0] == 0.15625f);
+	ENSURE(data[1][2][2] == 0.0f);
+
+	particle_simulation::compact(cloud
+		, ParticleEmission::ACTIVE
+		, &task
+		, &MATRIX4X4_IDENTITY
+		);
+	ENSURE(cloud.count == 17);
+	ENSURE(data[1][8][0] == 19.0f && data[1][0][0] == 0.0f);
+	ENSURE(data[0][8][0] == 1.0f && data[0][8][13] == 14.0f);
+	ENSURE(data[0][8][14] == 17.0f && data[0][8][15] == 18.0f);
+	ENSURE(data[0][2][14] == 1.0f && data[0][2][15] == 0.0f);
+}
+
+static void test_particle_instance_data()
+{
+	memory_globals::init();
+	{
+		Allocator &allocator = default_allocator();
+		ParticleInstanceData d = {};
+		d.grow(allocator);
+		ENSURE((uintptr_t)d.playing.words % CROWN_CACHE_LINE_SIZE == 0);
+		ENSURE((uintptr_t)d.linked.words % CROWN_CACHE_LINE_SIZE == 0);
+		ENSURE((uintptr_t)d.emission % CROWN_CACHE_LINE_SIZE == 0);
+		ENSURE((uintptr_t)d.pose % CROWN_CACHE_LINE_SIZE == 0);
+		d.playing.set(1);
+		d.linked.set(1);
+		d.generation[1] = 4;
+		d.time[1] = 3.5;
+		d.lifetime[1] = 10.0f;
+		d.loop[1] = true;
+		d.num_roots[1] = 2;
+		d.work[1].draws = { 12, 14 };
+		d.flags[1] = RenderableFlags::VISIBLE;
+		d.mark_dirty(1);
+		while (d.capacity < 128)
+			d.grow(allocator);
+
+		d.playing.set(63);
+		d.playing.set(64);
+		d.playing.set(127);
+		d.variables_dirty.set(127);
+		d.grow(allocator);
+		ENSURE(d.generation[1] == 4 && d.time[1] == 3.5);
+		ENSURE(d.lifetime[1] == 10.0f && d.loop[1] && d.num_roots[1] == 2);
+		ENSURE(d.work[1].draws.begin == 12 && d.work[1].draws.end == 14);
+		ENSURE(d.flags[1] == (RenderableFlags::VISIBLE | RenderableFlags::DIRTY));
+		ENSURE(d.linked.next() == 1 && d.dirty.next() == 1);
+		ENSURE(d.variables_dirty.next() == 127);
+		ENSURE(d.playing.next() == 1 && d.playing.next(2) == 63);
+		ENSURE(d.playing.next(64) == 64 && d.playing.next(65) == 127);
+		ENSURE(d.playing.next(128) == 0);
+		d.playing.clear(64);
+		d.playing.clear(127);
+		ENSURE(d.playing.next(64) == 0);
+		d.playing.set(200);
+		ENSURE(d.playing.next(64) == 200);
+		for (u32 slot = d.playing.next(); slot; slot = d.playing.next(slot + 1))
+			d.playing.clear(slot);
+		ENSURE(d.playing.next() == 0);
+		ENSURE(d.linked.has(1) && d.variables_dirty.has(127));
+		allocator.deallocate(d.buffer);
+	}
+	memory_globals::shutdown();
+}
+
+static void test_particle_packing()
+{
+	// Each group spans two blocks. Position is used only for sorting.
+	const ParticleMapping maps[] =
+	{
+		{ 3 * particles_resource::BLOCK_ALIGNMENT },
+		{ particles_resource::BLOCK_SIZE | 2      }
+	};
+	ParticleDrawLayout layout = {};
+	layout.mappings = maps;
+	layout.particles_per_group = 16;
+	layout.blocks_per_group = 2;
+	layout.num_mappings = 2;
+	layout.num_float_mappings = 1;
+	layout.render_stride = 16;
+	f32 data[2][4][16] = {};
+	f32 ids[2][16];
+	u8 *blocks[] = { (u8 *)data[0], (u8 *)ids[0], (u8 *)data[1], (u8 *)ids[1] };
+	ParticleRenderCloud cloud = { &layout, blocks, 17 };
+	for (u32 i = 0; i < cloud.count; ++i) {
+		data[i / 16][2][i % 16] = 3.0f;
+		data[i / 16][3][i % 16] = (f32)i;
+		const s32 id = -(s32)i - 1;
+		memcpy(&ids[i / 16][i % 16], &id, sizeof(id));
+	}
+
+	f32 instances[17][4];
+	memset(instances, 0xff, sizeof(instances));
+	cloud.pack((u8 *)instances, cloud.count, 1, MATRIX4X4_IDENTITY, MATRIX4X4_IDENTITY);
+	for (u32 i = 0; i < cloud.count; ++i) {
+		ENSURE(instances[i][0] == (f32)i && instances[i][2] == -(f32)i - 1.0f);
+		ENSURE(instances[i][1] == 0.0f && instances[i][3] == 0.0f);
+	}
+
+	f32 quads[3][4][9];
+	cloud.pack((u8 *)quads, 3, 4, MATRIX4X4_IDENTITY, MATRIX4X4_IDENTITY);
+	for (u32 i = 0; i < 3; ++i)
+		for (u32 v = 0; v < 4; ++v)
+			ENSURE(memcmp(&quads[i][v][5], instances[i], layout.render_stride) == 0);
+
+	// A partial draw must include the last particle and break ties in birth order.
+	layout.flags = ParticleCloudFlags::SORT;
+	data[0][2][1] = data[0][2][2] = 2.0f;
+	data[1][2][0] = 1.0f;
+	cloud.pack((u8 *)instances, 3, 1, MATRIX4X4_IDENTITY, MATRIX4X4_IDENTITY);
+	ENSURE(instances[0][0] == 16.0f && instances[1][0] == 1.0f && instances[2][0] == 2.0f);
+	cloud.pack((u8 *)quads, 3, 4, MATRIX4X4_IDENTITY, MATRIX4X4_IDENTITY);
+	for (u32 i = 0; i < 3; ++i)
+		for (u32 v = 0; v < 4; ++v)
+			ENSURE(memcmp(&quads[i][v][5], instances[i], layout.render_stride) == 0);
+
+	cloud.blocks = NULL;
+	layout.render_stride = 0;
+	f32 unmapped[2][4][5];
+	cloud.pack((u8 *)unmapped, 2, 4, MATRIX4X4_IDENTITY, MATRIX4X4_IDENTITY);
+	for (u32 i = 0; i < 2; ++i)
+		for (u32 v = 0; v < 4; ++v)
+			ENSURE(memcmp(unmapped[i][v], quads[i][v], sizeof(unmapped[i][v])) == 0);
+}
+
+static void test_particle_expressions()
+{
+	struct Effect
+	{
+		ParticlesResource header;
+		ParticleBinding bindings[4];
+		u32 code[8];
+	};
+	Effect effect = {};
+	effect.header.num_bindings = countof(effect.bindings);
+	effect.bindings[0] = { ParticleBindingTarget::RATE_MIN, 1, offsetof(Effect, code) };
+	effect.bindings[1] = { ParticleBindingTarget::INHERIT_VELOCITY, 1, offsetof(Effect, code) };
+	effect.bindings[2] = { ParticleBindingTarget::TABLE, 0, offsetof(Effect, code) };
+	effect.bindings[3] = { ParticleBindingTarget::RATE_MAX, 1, offsetof(Effect, code) };
+
+	const char *names[] = { "interval" };
+	const u32 words = expression_language::compile(effect.code
+		, countof(effect.code)
+		, "0.25 / interval"
+		, 1
+		, names
+		, 0
+		, NULL
+		, NULL
+		, expression_language::CompileMode::SINGLE_VALUE
+		);
+	ENSURE(words > 0 && words <= countof(effect.code));
+
+	memory_globals::init();
+	{
+		ParticleEmitter emitters[2] = {};
+		ParticleEmitterLink links[2] = {};
+		f32 count = 0.0f;
+		ParticleParameter params[4];
+		particle_simulation::bind_parameters(params, emitters, links, (u8 *)&count, &effect.header);
+		ENSURE(params[0].value == &emitters[1].rate_min);
+		ENSURE(params[1].value == &links[1].inherit_velocity);
+		ENSURE(params[2].value == &count);
+		ENSURE(params[3].value == &emitters[1].rate_max);
+
+		ParticleInstanceData d = {};
+		d.grow(default_allocator());
+		d.resource[1] = NULL;
+		d.parameters[1] = params;
+		d.num_parameters[1] = countof(params);
+		f32 interval = 1.0f;
+		d.variables[1] = &interval;
+		d.set_variable(1, 0, 1.0f);
+		ENSURE(!d.variables_dirty.has(1));
+		d.set_variable(1, 0, 0.5f);
+		ENSURE(d.variables_dirty.has(1));
+		d.update_variables(1);
+		ENSURE(emitters[1].rate_min == 0.5f
+			&& emitters[1].rate_max == 0.5f
+			&& count == 0.5f
+			&& links[1].inherit_velocity == 0.5f);
+		ENSURE(emitters[0].rate_min == 0.0f);
+		d.set_variable(1, 0, 2.0f);
+		d.update_variables(1);
+		ENSURE(emitters[1].rate_min == 0.125f
+			&& count == 0.125f
+			&& links[1].inherit_velocity == 0.125f);
+		default_allocator().deallocate(d.buffer);
+	}
+
+	memory_globals::shutdown();
+}
+
+static f32 evaluate_expression(const char *expr)
+{
+	namespace el = expression_language;
+	u32 byte_code[1024];
+	f32 stack_data[32];
+	const char *variable_names[] = { "a", "b" };
+	f32 variable_values[] = { 2.0f, 1.5f };
+	const char *constant_names[] = { "PI" };
+	f32 constant_values[] = { 3.14159265359f };
+	el::Stack stack(stack_data, countof(stack_data));
+
+	u32 num = el::compile(byte_code
+		, countof(byte_code)
+		, expr
+		, countof(variable_names)
+		, variable_names
+		, countof(constant_names)
+		, constant_names
+		, constant_values
+		);
+	ENSURE(num <= countof(byte_code));
+
+	bool ok = el::run(stack, byte_code, variable_values);
+	ENSURE(ok && stack.size > 0);
+	return stack_data[stack.size - 1];
+}
+
 static void test_expression_language()
 {
 	namespace el = expression_language;
 	memory_globals::init();
 	{
-		unsigned byte_code[1024];
+		u32 byte_code[1024];
 		f32 stack_data[32];
 		el::Stack stack(stack_data, countof(stack_data));
 
-		u32 num = el::compile(""
-			, 0
-			, NULL
-			, 0
-			, NULL
-			, NULL
-			, byte_code
+		u32 num = el::compile(byte_code
 			, countof(byte_code)
+			, ""
+			, 0
+			, NULL
+			, 0
+			, NULL
+			, NULL
 			);
 		ENSURE(num <= countof(byte_code));
 
-		bool ok = el::run(byte_code, NULL, stack);
+		bool ok = el::run(stack, byte_code, NULL);
 		ENSURE(ok && stack.size == 0);
 	}
 	{
-		auto eval = [](const char *expr) {
-			unsigned byte_code[1024];
-			f32 stack_data[32];
-			const char *variable_names[] = { "a", "b" };
-			f32 variable_values[] = { 2.0f, 1.5f };
-			const char *constant_names[] = { "PI" };
-			f32 constant_values[] = { 3.14159265359f };
-			el::Stack stack(stack_data, countof(stack_data));
-
-			u32 num = el::compile(expr
-				, countof(variable_names)
-				, variable_names
-				, countof(constant_names)
-				, constant_names
-				, constant_values
-				, byte_code
-				, countof(byte_code)
-				);
-			ENSURE(num <= countof(byte_code));
-
-			bool ok = el::run(byte_code, variable_values, stack);
-			ENSURE(ok && stack.size > 0);
-			return stack_data[stack.size - 1];
-		};
-
-		ENSURE(fequal(eval("1 + 1"), 2.0f, 0.0001f));
-		ENSURE(fequal(eval("a + b"), 3.5f, 0.0001f));
-		ENSURE(fequal(eval("3*(sin(PI/2) + 2) - 1"), 8.0f, 0.0001f));
-		ENSURE(fequal(eval("2*b*(sin(a)/2) + 2) - 1"), 2.36394f, 0.0001f));
+		ENSURE(fequal(evaluate_expression("1 + 1"), 2.0f, 0.0001f));
+		ENSURE(fequal(evaluate_expression("a + b"), 3.5f, 0.0001f));
+		ENSURE(fequal(evaluate_expression("3*(sin(PI/2) + 2) - 1"), 8.0f, 0.0001f));
+		ENSURE(fequal(evaluate_expression("2*b*(sin(a)/2) + 2) - 1"), 2.36394f, 0.0001f));
 	}
+
+	{
+		u32 code[64];
+		const char *names[] = { "intensity" };
+		const f32 values[] = { 0.25f };
+		const u32 capacity = countof(code);
+		const el::CompileMode::Enum mode = el::CompileMode::SINGLE_VALUE;
+		const char *invalid[] =
+		{
+			"",
+			"unknown",
+			"intensity +",
+			"2 *",
+			"2 3 +",
+			"2,",
+			"()",
+			"(2",
+			"2)",
+			"sin()",
+			"sin(1,2) + match(3)",
+			"1 / 0"
+		};
+		for (u32 i = 0; i < countof(invalid); ++i)
+			ENSURE(el::compile(code, capacity, invalid[i], 1, names, 0, NULL, NULL, mode) == 0);
+
+		ENSURE(el::compile(code, capacity, "3 * (2 + 1)", 1, names, 0, NULL, NULL, mode) == 2);
+		ENSURE(el::is_constant(code));
+		const char *abs_expr = "2 * abs(-intensity) + .5";
+		ENSURE(el::compile(code, capacity, abs_expr, 1, names, 0, NULL, NULL, mode) > 0);
+		ENSURE(!el::is_constant(code));
+		f32 data[32];
+		el::Stack stack(data, countof(data));
+		ENSURE(el::run(stack, code, values) && stack.size == 1 && data[0] == 1.0f);
+		const char *match_expr = "match(intensity, abs(-0.25))";
+		ENSURE(el::compile(code, capacity, match_expr, 1, names, 0, NULL, NULL, mode) > 0);
+		stack.size = 0;
+		ENSURE(el::run(stack, code, values) && stack.size == 1 && data[0] == 1.0f);
+	}
+
 	memory_globals::shutdown();
 }
 
@@ -3220,43 +3859,52 @@ int main_unit_tests()
 		void (*run)();
 	} tests[] =
 	{
-		{ "test_memory", test_memory },
-		{ "test_array", test_array },
-		{ "test_vector", test_vector },
-		{ "test_hash_map", test_hash_map },
-		{ "test_hash_set", test_hash_set },
-		{ "test_math", test_math },
-		{ "test_vector2", test_vector2 },
-		{ "test_vector3", test_vector3 },
-		{ "test_vector4", test_vector4 },
-		{ "test_quaternion", test_quaternion },
-		{ "test_color4", test_color4 },
-		{ "test_matrix3x3", test_matrix3x3 },
-		{ "test_matrix4x4", test_matrix4x4 },
-		{ "test_aabb", test_aabb },
-		{ "test_sphere", test_sphere },
-		{ "test_obb", test_obb },
-		{ "test_murmur", test_murmur },
-		{ "test_string_id", test_string_id },
-		{ "test_dynamic_string", test_dynamic_string },
-		{ "test_string_view", test_string_view },
-		{ "test_guid", test_guid },
-		{ "test_json", test_json },
-		{ "test_sjson", test_sjson },
-		{ "test_path", test_path },
-		{ "test_command_line", test_command_line },
-		{ "test_thread", test_thread },
-		{ "test_task_manager", test_task_manager },
-		{ "test_process", test_process },
-		{ "test_filesystem", test_filesystem },
-		{ "test_file_monitor", test_file_monitor },
-		{ "test_option", test_option },
-		{ "test_lua_resource", test_lua_resource },
-		{ "test_time", test_time },
-		{ "test_expression_language", test_expression_language },
-		{ "test_unit_id", test_unit_id },
-		{ "test_random", test_random },
-		{ "test_frustum", test_frustum },
+		{ "test_memory",                 test_memory                 },
+		{ "test_array",                  test_array                  },
+		{ "test_vector",                 test_vector                 },
+		{ "test_hash_map",               test_hash_map               },
+		{ "test_hash_set",               test_hash_set               },
+		{ "test_math",                   test_math                   },
+		{ "test_vector2",                test_vector2                },
+		{ "test_vector3",                test_vector3                },
+		{ "test_vector4",                test_vector4                },
+		{ "test_quaternion",             test_quaternion             },
+		{ "test_color4",                 test_color4                 },
+		{ "test_matrix3x3",              test_matrix3x3              },
+		{ "test_matrix4x4",              test_matrix4x4              },
+		{ "test_aabb",                   test_aabb                   },
+		{ "test_sphere",                 test_sphere                 },
+		{ "test_obb",                    test_obb                    },
+		{ "test_murmur",                 test_murmur                 },
+		{ "test_string_id",              test_string_id              },
+		{ "test_dynamic_string",         test_dynamic_string         },
+		{ "test_string_view",            test_string_view            },
+		{ "test_guid",                   test_guid                   },
+		{ "test_json",                   test_json                   },
+		{ "test_sjson",                  test_sjson                  },
+		{ "test_path",                   test_path                   },
+		{ "test_command_line",           test_command_line           },
+		{ "test_thread",                 test_thread                 },
+		{ "test_task_manager",           test_task_manager           },
+		{ "test_process",                test_process                },
+		{ "test_filesystem",             test_filesystem             },
+		{ "test_file_monitor",           test_file_monitor           },
+		{ "test_option",                 test_option                 },
+		{ "test_lua_resource",           test_lua_resource           },
+		{ "test_particle_curve",         test_particle_curve         },
+		{ "test_particle_storage",       test_particle_storage       },
+		{ "test_particle_rate",          test_particle_rate          },
+		{ "test_particle_initializers",  test_particle_initializers  },
+		{ "test_particle_orbit",         test_particle_orbit         },
+		{ "test_particle_simulation",    test_particle_simulation    },
+		{ "test_particle_instance_data", test_particle_instance_data },
+		{ "test_particle_packing",       test_particle_packing       },
+		{ "test_particle_expressions",   test_particle_expressions   },
+		{ "test_time",                   test_time                   },
+		{ "test_expression_language",    test_expression_language    },
+		{ "test_unit_id",                test_unit_id                },
+		{ "test_random",                 test_random                 },
+		{ "test_frustum",                test_frustum                },
 	};
 
 	for (u32 i = 0; i < countof(tests); ++i) {

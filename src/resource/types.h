@@ -28,6 +28,7 @@ struct MeshResource;
 struct MeshSkeletonResource;
 struct MeshAnimationResource;
 struct PackageResource;
+struct ParticlesResource;
 struct PhysicsConfigResource;
 struct RenderConfigResource;
 struct StatConfigResource;
@@ -68,6 +69,7 @@ struct Platform
 #define RESOURCE_TYPE_MESH_SKELETON    STRING_ID_64("mesh_skeleton",    UINT64_C(0x2597bb272931eded))
 #define RESOURCE_TYPE_MESH_ANIMATION   STRING_ID_64("mesh_animation",   UINT64_C(0x7369558b842d5314))
 #define RESOURCE_TYPE_PACKAGE          STRING_ID_64("package",          UINT64_C(0xad9c6d9ed1e5e77a))
+#define RESOURCE_TYPE_PARTICLES        STRING_ID_64("particles",        UINT64_C(0xa8193123526fad64))
 #define RESOURCE_TYPE_PHYSICS_CONFIG   STRING_ID_64("physics_config",   UINT64_C(0x72e3cc03787a11a1))
 #define RESOURCE_TYPE_RENDER_CONFIG    STRING_ID_64("render_config",    UINT64_C(0x27862fe24795319c))
 #define RESOURCE_TYPE_STAT_CONFIG      STRING_ID_64("stat_config",      UINT64_C(0xb6be805d51b0e770))
@@ -87,14 +89,15 @@ struct Platform
 #define RESOURCE_VERSION_CONFIG           RESOURCE_VERSION(2)
 #define RESOURCE_VERSION_FONT             RESOURCE_VERSION(1)
 #define RESOURCE_VERSION_UNIT             RESOURCE_VERSION(30)
-#define RESOURCE_VERSION_LEVEL            (RESOURCE_VERSION_UNIT + 6) //!< Level embeds UnitResource
+#define RESOURCE_VERSION_LEVEL            (RESOURCE_VERSION_UNIT + 8) //!< Level embeds UnitResource
 #define RESOURCE_VERSION_MATERIAL         RESOURCE_VERSION(13)
 #define RESOURCE_VERSION_MESH             RESOURCE_VERSION(15)
 #define RESOURCE_VERSION_MESH_SKELETON    RESOURCE_VERSION(2)
 #define RESOURCE_VERSION_MESH_ANIMATION   RESOURCE_VERSION(4)
 #define RESOURCE_VERSION_PACKAGE          RESOURCE_VERSION(11)
+#define RESOURCE_VERSION_PARTICLES        RESOURCE_VERSION(22)
 #define RESOURCE_VERSION_PHYSICS_CONFIG   RESOURCE_VERSION(6)
-#define RESOURCE_VERSION_RENDER_CONFIG    RESOURCE_VERSION(10)
+#define RESOURCE_VERSION_RENDER_CONFIG    RESOURCE_VERSION(11)
 #define RESOURCE_VERSION_STAT_CONFIG      RESOURCE_VERSION(1)
 #define RESOURCE_VERSION_SCRIPT           RESOURCE_VERSION(4)
 #define RESOURCE_VERSION_SHADER           RESOURCE_VERSION(19)

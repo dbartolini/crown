@@ -92,6 +92,7 @@ struct World
 		, UnitManager &um
 		, LuaEnvironment &env
 		, Pipeline &pl
+		, ParticleStorage &particles
 		);
 
 	///
@@ -246,7 +247,7 @@ struct World
 	/// Destroys the @a gui.
 	void destroy_gui(Gui &gui);
 
-	/// Loads the level @a name into the world.
+	/// Loads level @a name. Returns NULL if its particle effects cannot be placed.
 	Level *load_level(StringId64 name
 		, u32 flags = SpawnFlags::NONE
 		, const Vector3 &pos = VECTOR3_ZERO

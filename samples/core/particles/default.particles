@@ -1,0 +1,91 @@
+_guid = "7ab5ce72-9808-4946-a065-4b04263510b4"
+_type = "particles"
+lifetime = 5
+loop = true
+variables = []
+clouds = [
+	{
+		_type = "particle_cloud"
+		name = "main"
+		material = "core/particles/default"
+		capacity = 256
+		lifetime_min = "1"
+		lifetime_max = "1"
+		space = "local"
+		emitters = [
+			{ _type = "particle_emission_rate"
+				min = "50"
+				max = "50"
+				scale = [
+					{ _type = "particle_rate_key" time = 0 value = 1 }
+					{ _type = "particle_rate_key" time = 1 value = 1 }
+				]
+			}
+		]
+		bounds_min = [ -3 -3 -3 ]
+		bounds_max = [ 3 3 3 ]
+		channels = [
+			{ _type = "particle_channel" name = "age" type = "float" }
+			{ _type = "particle_channel" name = "lifetime" type = "float" }
+			{ _type = "particle_channel" name = "position" type = "Vector3"
+				mappings = [
+					{ _type = "particle_mapping" component = "x" register = "i_data0" lane = "x" }
+					{ _type = "particle_mapping" component = "y" register = "i_data0" lane = "y" }
+					{ _type = "particle_mapping" component = "z" register = "i_data0" lane = "z" }
+				]
+			}
+			{ _type = "particle_channel" name = "velocity" type = "Vector3"
+				mappings = [
+					{ _type = "particle_mapping" component = "x" register = "i_data2" lane = "x" }
+					{ _type = "particle_mapping" component = "y" register = "i_data2" lane = "y" }
+					{ _type = "particle_mapping" component = "z" register = "i_data2" lane = "z" }
+				]
+			}
+			{ _type = "particle_channel" name = "size" type = "float"
+				mappings = [
+					{ _type = "particle_mapping" component = "x" register = "i_data0" lane = "w" }
+				]
+			}
+			{ _type = "particle_channel" name = "color" type = "Vector4"
+				mappings = [
+					{ _type = "particle_mapping" component = "x" register = "i_data1" lane = "x" }
+					{ _type = "particle_mapping" component = "y" register = "i_data1" lane = "y" }
+					{ _type = "particle_mapping" component = "z" register = "i_data1" lane = "z" }
+					{ _type = "particle_mapping" component = "w" register = "i_data1" lane = "w" }
+				]
+			}
+			{ _type = "particle_channel" name = "rotation" type = "float"
+				mappings = [
+					{ _type = "particle_mapping" component = "x" register = "i_data2" lane = "w" }
+				]
+			}
+			{ _type = "particle_channel" name = "angular_velocity" type = "float" }
+		]
+		init = [
+			{ _type = "particle_position_point" x = "0" y = "0" z = "0" }
+			{ _type = "particle_velocity_linear"
+				min_x = "-1" min_y = "-1" min_z = "1"
+				max_x = "1" max_y = "1" max_z = "2"
+			}
+		]
+		update = [
+			{ _type = "particle_size_over_lifetime"
+				min = "0.2"
+				max = "0.2"
+				scale = [
+					{ _type = "particle_scale_key" time = 0 value = 1 }
+					{ _type = "particle_scale_key" time = 1 value = 1 }
+				]
+			}
+			{ _type = "particle_acceleration" x = "0" y = "0" z = "-2" }
+			{ _type = "particle_opacity_over_lifetime"
+				min = "1"
+				max = "1"
+				scale = [
+					{ _type = "particle_opacity_key" time = 0 value = 1 }
+					{ _type = "particle_opacity_key" time = 1 value = 0 }
+				]
+			}
+		]
+	}
+]

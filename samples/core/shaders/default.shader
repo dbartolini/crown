@@ -1,6 +1,7 @@
 include = [
 	"core/shaders/common.shader"
 	"core/shaders/lighting.shader"
+	"core/shaders/particles.shader"
 ]
 
 render_states = {
@@ -637,6 +638,30 @@ shaders = {
 		render_state = "sprite"
 	}
 
+	particle = {
+		defines = {
+			NO_LIGHT = { label="Unlit" tooltip="Render without scene lighting." }
+			NO_FOG = { label="Disable Fog" tooltip="Render without scene fog." }
+			ROTATION = { label="Rotation" tooltip="Rotate each particle by its angle in radians." }
+			VELOCITY_ALIGNED = {
+				label = "Align to Velocity"
+				tooltip = "Point the top of each particle along its velocity in the camera plane."
+			}
+			VELOCITY_STRETCH = { label="Stretch by Velocity" tooltip="Align to velocity and stretch along the direction of travel." }
+			ALBEDO_MAP = { label="Albedo Map" tooltip="Multiply particle color by the albedo texture." }
+			NORMAL_MAP = { label="Normal Map" tooltip="Use tangent-space normals for lit particles." }
+			METALLIC_MAP = { label="Metallic Map" tooltip="Read metallic from a texture for lit particles." }
+			ROUGHNESS_MAP = { label="Roughness Map" tooltip="Read roughness from a texture for lit particles." }
+			AO_MAP = { label="Ambient Occlusion Map" tooltip="Read ambient occlusion from a texture for lit particles." }
+			RMA = { label="RMA" tooltip="Read roughness, metallic and ambient occlusion from one texture instead of separate maps." }
+			EMISSION = { label="Emission" tooltip="Add a constant emitted color." }
+			EMISSION_MAP = { label="Emission Map" tooltip="Use a texture for emission instead of a constant color." }
+			ADDITIVE = { label="Additive" tooltip="Add particle color to the scene, weighted by opacity." }
+		}
+		bgfx_shader = "particle"
+		render_state = "particle"
+	}
+
 	mesh = {
 		defines = {
 			MASKED = { label="Masked" tooltip="Discard fragments with low opacity." }
@@ -682,6 +707,10 @@ static_compile = [
 	{ shader = "gui" defines = ["DEPTH_ENABLED"]}
 	{ shader = "gui" defines = ["DIFFUSE_MAP" "DEPTH_ENABLED"]}
 	{ shader = "sprite" defines = [] }
+	{ shader = "particle" defines = [] }
+	{ shader = "particle" defines = ["NO_LIGHT"] }
+	{ shader = "particle" defines = ["NO_FOG" "NO_LIGHT"] }
+	{ shader = "particle" defines = ["ALBEDO_MAP" "NO_FOG" "NO_LIGHT"] }
 	{ shader = "mesh" defines = [] }
 	{ shader = "mesh" defines = ["DIFFUSE_MAP"] }
 	{ shader = "mesh" defines = ["MASKED"] }

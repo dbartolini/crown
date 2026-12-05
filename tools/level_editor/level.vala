@@ -21,6 +21,7 @@ public class Level
 
 	public GLib.HashTable<string, uint> _unit_names;
 	public GLib.HashTable<string, uint> _sound_names;
+	public GLib.HashTable<string, uint> _particle_names;
 
 	public string _name;
 	public string _path;
@@ -38,6 +39,7 @@ public class Level
 
 		_unit_names = new GLib.HashTable<string, uint>(GLib.str_hash, GLib.str_equal);
 		_sound_names = new GLib.HashTable<string, uint>(GLib.str_hash, GLib.str_equal);
+		_particle_names = new GLib.HashTable<string, uint>(GLib.str_hash, GLib.str_equal);
 
 		reset();
 	}
@@ -49,6 +51,7 @@ public class Level
 
 		_unit_names.remove_all();
 		_sound_names.remove_all();
+		_particle_names.remove_all();
 
 		_name = null;
 		_path = null;
@@ -189,16 +192,20 @@ public class Level
 	public void on_move_objects(Guid?[] ids, Vector3[] positions, Quaternion[] rotations, Vector3[] scales)
 	{
 		for (int i = 0; i < ids.length; ++i) {
-			if (_db.object_type(ids[i]) == STRING_ID_64(OBJECT_TYPE_UNIT, 0xe0a48d0be9a7453f)) {
+			StringId64 type = _db.object_type(ids[i]);
+			if (type == STRING_ID_64(OBJECT_TYPE_UNIT, 0xe0a48d0be9a7453f)) {
 				Unit unit = Unit(_db, ids[i]);
 				unit.set_local_position(positions[i]);
 				unit.set_local_rotation(rotations[i]);
 				unit.set_local_scale(scales[i]);
-			} else if (_db.object_type(ids[i]) == STRING_ID_64(OBJECT_TYPE_SOUND_SOURCE, 0xbe0fa879e7a28684)) {
+			} else if (type == STRING_ID_64(OBJECT_TYPE_SOUND_SOURCE, 0xbe0fa879e7a28684)) {
 				Sound sound = Sound(_db, ids[i]);
 				sound.set_local_position(positions[i]);
 				sound.set_local_rotation(rotations[i]);
 				sound.set_local_scale(scales[i]);
+			} else if (type == STRING_ID_64(OBJECT_TYPE_PARTICLES_INSTANCE, 0xac683c49a9cf7cca)) {
+				PlacedParticles effect = PlacedParticles(_db, ids[i]);
+				effect.set_local_pose(positions[i], rotations[i], scales[i]);
 			}
 		}
 	}
@@ -264,20 +271,33 @@ public class Level
 			n = 0;
 			n += Unit.generate_spawn_unit_commands(sb, roots.data[i:roots.length], _db);
 			n += Sound.generate_spawn_sound_commands(sb, roots.data[i:roots.length], _db);
+			n += PlacedParticles.generate_sync_commands(sb, roots.data[i:roots.length], this);
 			i += n == 0 ? 1 : n;
 		}
+
+		generate_particle_variable_changes(sb, object_ids);
 	}
 
 	public void generate_destroy_objects(StringBuilder sb, Guid?[] object_ids)
 	{
+		StringId64 particles_type
+			= STRING_ID_64(OBJECT_TYPE_PARTICLES_INSTANCE, 0xac683c49a9cf7cca);
 		int n;
 		int i = 0;
 		while (i < object_ids.length) {
 			n = 0;
 			n += Unit.generate_destroy_commands(sb, object_ids[i:object_ids.length], _db);
 			n += Sound.generate_destroy_commands(sb, object_ids[i:object_ids.length], _db);
+			while (i + n < object_ids.length
+				&& _db.object_type(object_ids[i + n]) == particles_type) {
+				sb.append(LevelEditorApi.destroy(object_ids[i + n]));
+				++n;
+			}
+
 			i += n == 0 ? 1 : n;
 		}
+
+		generate_particle_variable_changes(sb, object_ids);
 
 		// FIXME: Replace this full-database scan when undo uses full object snapshots.
 		// Undoing creation currently removes child-set links before notifying us of destruction.
@@ -287,7 +307,9 @@ public class Level
 			if (_db.is_alive(id))
 				continue;
 			StringId64 type = _db.object_type(id);
-			if (type == STRING_ID_64(OBJECT_TYPE_UNIT, 0xe0a48d0be9a7453f) || type == STRING_ID_64(OBJECT_TYPE_SOUND_SOURCE, 0xbe0fa879e7a28684))
+			if (type == STRING_ID_64(OBJECT_TYPE_UNIT, 0xe0a48d0be9a7453f)
+				|| type == STRING_ID_64(OBJECT_TYPE_SOUND_SOURCE, 0xbe0fa879e7a28684)
+				|| type == particles_type)
 				sb.append(LevelEditorApi.destroy(id));
 		}
 	}
@@ -301,8 +323,36 @@ public class Level
 			if (n == 0) {
 				n += Unit.generate_change_commands(sb, object_ids[i:object_ids.length], _db);
 				n += Sound.generate_change_sound_commands(sb, object_ids[i:object_ids.length], _db);
+				n += PlacedParticles.generate_sync_commands(sb
+					, object_ids[i:object_ids.length]
+					, this
+					);
 			}
 			i += n == 0 ? 1 : n;
+		}
+
+		generate_particle_variable_changes(sb, object_ids);
+	}
+
+	public void generate_particle_variable_changes(GLib.StringBuilder sb, Guid?[] object_ids)
+	{
+		StringId64 variable_type
+			= STRING_ID_64(OBJECT_TYPE_PARTICLE_VARIABLE_OVERRIDE, 0x5ac5b8015ec26916);
+		foreach (Guid id in object_ids) {
+			if (_db.object_type(id) != variable_type)
+				continue;
+
+			Guid owner = _db.owner(id);
+			if (owner == GUID_ZERO) {
+				// Undoing creation removes the set link before emitting the notification.
+				PlacedParticles.generate_sync_commands(sb, particles(), this);
+				return;
+			}
+
+			if (_db.is_alive(owner)) {
+				PlacedParticles effect = PlacedParticles(_db, owner);
+				effect.generate_sync_command(sb, this);
+			}
 		}
 	}
 
@@ -317,6 +367,7 @@ public class Level
 		sb.append(LevelEditorApi.reset());
 		Unit.generate_spawn_unit_commands(sb, unit_ids.data, _db);
 		Sound.generate_spawn_sound_commands(sb, sound_ids.data, _db);
+		PlacedParticles.generate_sync_commands(sb, particles(), this);
 		sb.append(LevelEditorApi.spawn_skydome(_db.get_resource(_id, _db.property_index(_id, STRING_ID_64("skydome_unit", 0x369f874f9af399e8)), "core/units/skydome/skydome")));
 		_runtime.send_script(sb.str);
 
@@ -337,10 +388,19 @@ public class Level
 			ids.add(id);
 	}
 
+	public Guid?[] particles()
+	{
+		return _db.get_set(_id
+			, _db.property_index(_id, STRING_ID_64("particles", 0xa8193123526fad64))
+			);
+	}
+
 	public void objects(ref GLib.GenericArray<Guid?> ids)
 	{
 		units(ref ids);
 		sounds(ref ids);
+		foreach (unowned Guid? id in particles())
+			ids.add(id);
 	}
 
 	public void send_camera()

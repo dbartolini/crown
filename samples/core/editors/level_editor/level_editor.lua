@@ -4,6 +4,7 @@
 require "core/editors/level_editor/camera"
 require "core/editors/sound"
 require "core/editors/unit"
+require "core/editors/particles"
 require "core/lua/class"
 
 Colors = Colors or {
@@ -641,7 +642,11 @@ function PlaceTool:destroy_placeable()
 end
 
 function PlaceTool:set_placeable(placeable_type, name)
-	assert(placeable_type == nil or placeable_type == "unit" or placeable_type == "sound")
+	assert(placeable_type == nil
+		or placeable_type == "unit"
+		or placeable_type == "sound"
+		or placeable_type == "particles"
+		)
 	if self._placeable_type ~= placeable_type or self._placeable_name ~= name then
 		self:destroy_placeable()
 	end
@@ -655,7 +660,14 @@ function PlaceTool:update(dt, x, y)
 	end
 
 	local pos = self:position()
-	LevelEditor:draw_grid(Matrix4x4.from_translation(pos), self:position(), LevelEditor._grid.size, "xy")
+	local pose = Matrix4x4.from_translation(pos)
+	LevelEditor:draw_grid(pose, pos, LevelEditor._grid.size, "xy")
+	if self._placeable_type == "particles" then
+		local extents = Vector3(0.5, 0.5, 0.5)
+		DebugLine.add_obb(LevelEditor._lines_no_depth, pose, extents, Color4.yellow())
+		return
+	end
+
 	local sg = World.scene_graph(LevelEditor._world)
 
 	-- Create placeable 'preview' object.
@@ -733,6 +745,17 @@ function PlaceTool:mouse_up(x, y)
 	elseif self._placeable_type == "sound" then
 		local guid = Device.guid()
 		level_object = LevelEditor:spawn_sound(guid, nil, self:position(), Quaternion.identity(), 10.0, 1.0, false)
+		level_object:send()
+	elseif self._placeable_type == "particles" then
+		local guid = Device.guid()
+		local autoplay = true
+		level_object = LevelEditor:spawn_particles(guid
+			, self._placeable_name
+			, self:position()
+			, Quaternion.identity()
+			, Vector3(1, 1, 1)
+			, autoplay
+			)
 		level_object:send()
 	end
 
@@ -1572,9 +1595,14 @@ function LevelEditor:update(dt)
 		self._spawn_height = selected_object and (pos + dir * t).z or 0
 	end
 
-	-- Draw level objects
-	for k, v in pairs(self._objects) do
-		self._objects[k]:draw()
+	-- Draw level objects and keep the viewport updating while particles are playing.
+	local animate_particles = false
+	for _, object in pairs(self._objects) do
+		if object:draw() then animate_particles = true end
+	end
+
+	if animate_particles then
+		Device.console_send { type = "particle_preview_frame" }
 	end
 end
 
@@ -1808,6 +1836,39 @@ function LevelEditor:spawn_sound_at(id, name, px, py, pz, rx, ry, rz, rw, range,
 		)
 	Device.set_temp_count(nv, nq, nm)
 	return sound
+end
+
+function LevelEditor:spawn_particles(id, name, pos, rot, scale, autoplay, variables, hidden)
+	local effect = ParticleObject(self._world, id, pos, rot, scale)
+	effect:configure(name, autoplay, variables or {}, hidden or false)
+	self._objects[id] = effect
+	return effect
+end
+
+function LevelEditor:sync_particles_at(id, name
+	, px, py, pz
+	, rx, ry, rz, rw
+	, sx, sy, sz
+	, autoplay, hidden, locked, variables
+	)
+	local nv, nq, nm = Device.temp_count()
+	local pos = Vector3(px, py, pz)
+	local rot = Quaternion.from_elements(rx, ry, rz, rw)
+	local scale = Vector3(sx, sy, sz)
+	local effect = self._objects[id]
+	if effect == nil then
+		self:spawn_particles(id, name, pos, rot, scale, autoplay, variables, hidden)
+	else
+		effect:set_local_position(pos)
+		effect:set_local_rotation(rot)
+		effect:set_local_scale(scale)
+		effect:configure(name, autoplay, variables, hidden)
+	end
+
+	self:set_object_selectable(id, not locked)
+	if hidden then self._selection:remove(id) end
+
+	Device.set_temp_count(nv, nq, nm)
 end
 
 function LevelEditor:add_transform_component(id, component_id, px, py, pz, rx, ry, rz, rw, sx, sy, sz)

@@ -2601,8 +2601,8 @@ namespace shader_resource_internal
 			return 0;
 		}
 
-		// Collects code from @a shader and its includes recursively.
-		s32 bgfx_shader_collect_code(StringStream &code, const BgfxShader &shader)
+		// Visit includes first so each section follows declaration order.
+		s32 bgfx_shader_collect_code(Array<const BgfxShader *> &sources, const BgfxShader &shader)
 		{
 			for (u32 i = 0; i < vector::size(shader._includes); ++i) {
 				const BgfxShader included_default(default_allocator());
@@ -2610,11 +2610,11 @@ namespace shader_resource_internal
 				RETURN_IF_FALSE(SHADER_RESOURCE, &included != &included_default
 					, _opts, "Unknown bgfx shader include: '%s'", shader._includes[i].c_str()
 					);
-				s32 err = bgfx_shader_collect_code(code, included);
+				s32 err = bgfx_shader_collect_code(sources, included);
 				ENSURE_OR_RETURN(SHADER_RESOURCE, err == 0, _opts);
 			}
 
-			code << shader._code.string_view();
+			array::push_back(sources, &shader);
 			return 0;
 		}
 
@@ -2832,24 +2832,29 @@ namespace shader_resource_internal
 				&& !_shader_library.empty()
 				;
 
-			StringStream code(default_allocator());
-			s32 err = bgfx_shader_collect_code(code, shader);
+			TempAllocator256 source_allocator;
+			Array<const BgfxShader *> sources(source_allocator);
+			s32 err = bgfx_shader_collect_code(sources, shader);
 			ENSURE_OR_RETURN(SHADER_RESOURCE, err == 0, _opts);
 
-			// Generate final shader code.
+			// bgfx requires all inputs and outputs before any shader code.
 			StringStream varying_code(default_allocator());
 			StringStream vs_code(default_allocator());
 			StringStream fs_code(default_allocator());
-			// Generate varying.
-			varying_code << shader._varying.string_view();
-			// Generate vertex shader.
-			vs_code << shader._vs_input_output.string_view();
-			vs_code << string_stream::c_str(code);
-			vs_code << shader._vs_code.string_view();
-			// Generate fragment shader.
-			fs_code << shader._fs_input_output.string_view();
-			fs_code << string_stream::c_str(code);
-			fs_code << shader._fs_code.string_view();
+			for (u32 i = 0; i < array::size(sources); ++i) {
+				varying_code << sources[i]->_varying.string_view() << '\n';
+				vs_code << sources[i]->_vs_input_output.string_view() << '\n';
+				fs_code << sources[i]->_fs_input_output.string_view() << '\n';
+			}
+			for (u32 i = 0; i < array::size(sources); ++i) {
+				vs_code << sources[i]->_code.string_view() << '\n';
+				fs_code << sources[i]->_code.string_view() << '\n';
+			}
+			for (u32 i = 0; i < array::size(sources); ++i) {
+				vs_code << sources[i]->_vs_code.string_view() << '\n';
+				fs_code << sources[i]->_fs_code.string_view() << '\n';
+			}
+
 			const bool need_preprocess = meta != NULL || has_sampler_metadata || cache_static_metadata;
 
 			if (need_preprocess) {
@@ -3232,14 +3237,10 @@ namespace shader_resource_internal
 			expression_language::Stack stack(stack_data, countof(stack_data));
 
 			unsigned byte_code[1024];
-			u32 num = expression_language::compile(expr
-				, env
-				, byte_code
-				, countof(byte_code)
-				);
+			u32 num = expression_language::compile(byte_code, countof(byte_code), expr, env);
 			ENSURE_OR_RETURN(SHADER_RESOURCE, num <= countof(byte_code), opts);
 
-			bool ok = expression_language::run(byte_code, variables, stack);
+			bool ok = expression_language::run(stack, byte_code, variables);
 			RETURN_IF_FALSE(SHADER_RESOURCE, ok && stack.size > 0
 				, opts
 				, "Failed to evaluate expression: '%s'"

@@ -3383,6 +3383,7 @@ RESOURCE_TYPE(mesh)
 RESOURCE_TYPE(mesh_skeleton)
 RESOURCE_TYPE(mesh_animation)
 RESOURCE_TYPE(package)
+RESOURCE_TYPE(particles)
 RESOURCE_TYPE(physics_config)
 RESOURCE_TYPE(render_config)
 RESOURCE_TYPE(stat_config)
@@ -3459,6 +3460,7 @@ int main_data_compiler(const DeviceOptions &opts)
 	dc->register_compiler("mesh_skeleton",    RESOURCE_VERSION_MESH_SKELETON,    mesh_skeleton_resource_internal::compile);
 	dc->register_compiler("mesh_animation",   RESOURCE_VERSION_MESH_ANIMATION,   mesh_animation_resource_internal::compile);
 	dc->register_compiler("package",          RESOURCE_VERSION_PACKAGE,          package_resource_internal::compile);
+	dc->register_compiler("particles",        RESOURCE_VERSION_PARTICLES,        particles_resource_internal::compile);
 	dc->register_compiler("physics_config",   RESOURCE_VERSION_PHYSICS_CONFIG,   physics_config_resource_internal::compile);
 	dc->register_compiler("render_config",    RESOURCE_VERSION_RENDER_CONFIG,    render_config_resource_internal::compile);
 	dc->register_compiler("stat_config",      RESOURCE_VERSION_STAT_CONFIG,      stat_config_resource_internal::compile);
